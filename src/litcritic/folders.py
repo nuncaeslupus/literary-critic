@@ -30,8 +30,11 @@ PICKER = r"""
 Add-Type -AssemblyName System.Windows.Forms
 $owner = New-Object System.Windows.Forms.Form -Property @{TopMost = $true}
 $dialog = New-Object System.Windows.Forms.FolderBrowserDialog
-$dialog.Description = 'Choose the folder that holds your novel'
+$dialog.Description = $env:LITCRITIC_PICK_PROMPT
 $dialog.ShowNewFolderButton = $false
+if ($env:LITCRITIC_PICK_START -and (Test-Path -LiteralPath $env:LITCRITIC_PICK_START)) {
+  $dialog.SelectedPath = $env:LITCRITIC_PICK_START
+}
 if ($dialog.ShowDialog($owner) -eq [System.Windows.Forms.DialogResult]::OK) {
   $out = [Console]::OpenStandardOutput()
   $bytes = (New-Object System.Text.UTF8Encoding $false).GetBytes($dialog.SelectedPath)
@@ -245,8 +248,21 @@ def matches(folder: Path, name: str) -> bool:
         return False
 
 
-def pick_folder(run: Runner = subprocess.run) -> str:
-    """The folder the writer chose in the Windows picker, or "" when cancelled."""
+PICK_PROMPTS = {
+    "en": "Choose the folder that holds your novel",
+    "es": "Elige la carpeta que contiene tu novela",
+}
+
+
+def pick_folder(run: Runner = subprocess.run, start: str = "", language: str = "en") -> str:
+    """The folder the writer chose in the Windows picker, or "" when cancelled. The
+    picker opens at ``start`` (the folder the writer named) and asks in ``language``.
+    (Still the classic tree dialog: the modern one needs COM interop, not done yet.)"""
+    env = {
+        **os.environ,
+        "LITCRITIC_PICK_PROMPT": PICK_PROMPTS.get(language[:2].lower(), PICK_PROMPTS["en"]),
+        "LITCRITIC_PICK_START": start,
+    }
     if os.name != "nt" and run is subprocess.run:
         raise ToolError("picker_unavailable", detail="the folder picker needs Windows")
     try:
@@ -254,6 +270,7 @@ def pick_folder(run: Runner = subprocess.run) -> str:
             ["powershell", "-NoProfile", "-NonInteractive", "-STA", "-Command", PICKER],
             capture_output=True,
             timeout=PICK_TIMEOUT,
+            env=env,
         )
     except subprocess.TimeoutExpired:
         return ""
@@ -262,9 +279,11 @@ def pick_folder(run: Runner = subprocess.run) -> str:
     return bytes(done.stdout).decode("utf-8", errors="replace").lstrip("\ufeff").strip()
 
 
-def add_folder(grant: Grant, run: Runner = subprocess.run) -> dict[str, object]:
+def add_folder(
+    grant: Grant, run: Runner = subprocess.run, start: str = "", language: str = "en"
+) -> dict[str, object]:
     """Ask the writer for a folder with the picker and grant it."""
-    chosen = pick_folder(run)
+    chosen = pick_folder(run, start, language)
     if not chosen:
         return {"cancelled": True}
     folder = grant.add(chosen)

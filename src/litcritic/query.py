@@ -125,10 +125,27 @@ def _bare(anchor: str) -> str:
     return re.sub(r"^p\d+\.", "", anchor.strip())
 
 
+CHAPTER_PARAGRAPH = re.compile(r"(c\d+)\.p(\d+)")  # "paragraph N of chapter M"
+
+
+def body_paragraph(ix: Index, chapter: str, n: int) -> int | None:
+    """Index of the ``n``-th paragraph of a chapter's text, as a writer counts: the
+    heading lines (title, subtitle, ornament: scene 0) are not paragraphs."""
+    body = [
+        i
+        for i, a in enumerate(ix.anchors)
+        if _bare(a).startswith(chapter + ".s") and not _bare(a).startswith(chapter + ".s0.")
+    ]
+    return body[n - 1] if 1 <= n <= len(body) else None
+
+
 def paragraph_range(ix: Index, unit: str) -> range:
     """Paragraph indices of a chapter ('c03'), scene ('c03.s2') or paragraph anchor."""
     u = _bare(unit)
     hits = [i for i, a in enumerate(ix.anchors) if _bare(a) == u or _bare(a).startswith(u + ".")]
+    if not hits and (m := CHAPTER_PARAGRAPH.fullmatch(u)):
+        i = body_paragraph(ix, m.group(1), int(m.group(2)))
+        hits = [] if i is None else [i]
     if not hits:
         raise KeyError(f"no paragraphs at {unit!r}; try `lc show` for the table of contents")
     return range(hits[0], hits[-1] + 1)
