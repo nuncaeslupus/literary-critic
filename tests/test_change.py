@@ -1,3 +1,4 @@
+import hashlib
 import json
 import re
 from pathlib import Path
@@ -6,7 +7,7 @@ from typing import Any
 import pytest
 from test_docx_cli import _members, _plain, _texts, _workspace
 
-from litcritic import dc, docx_cli, plan
+from litcritic import dc, docx_cli, ingest, plan, query
 from litcritic.cli import main
 
 P1 = "Era una tarde fria de otoño y nadie salía de casa."
@@ -466,3 +467,18 @@ def test_a_cleanup_says_why_it_waits_when_word_holds_the_file_and_does_not_answe
     monkeypatch.setattr(word_live, "run", silent)
     code, out = _cleanup(capsys, ws)
     assert code == 1 and out["reason"] == "held" and "OneDrive" in out["message"], out
+
+
+def test_an_applied_change_is_seen_by_find_and_the_index_at_once(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    ws, doc = _workspace(tmp_path, _plain(P1, P2), anchor=True)
+    _propose(capsys, ws, "fria", "fría", "--by", "writer")
+    assert _lc(capsys, "approve", "C1", "--workspace", str(ws))[0] == 0
+    ix = query.load(ws)  # not "out of date": the fingerprints were patched with the text
+    assert ix.paragraphs[0] == P1.replace("fria", "fría") and ix.paragraphs[1] == P2
+    assert "fría de otoño" in query.find(ix, "fría")
+    meta = json.loads((ws / "text" / "v001.meta.json").read_text(encoding="utf-8"))
+    assert meta["source_sha256"] == hashlib.sha256(doc.read_bytes()).hexdigest()
+    assert ingest.refresh(ws, doc) is True  # a second refresh changes nothing
+    assert query.load(ws).paragraphs == ix.paragraphs

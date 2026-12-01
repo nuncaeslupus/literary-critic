@@ -208,6 +208,7 @@ def test_prose_suggestions_off_until_notice_acknowledged(
         "prose_suggestions": False,
         "ai_notice_ack": "",
         "edit_in_place": None,
+        "approach": None,
     }
     # A profile edited by hand never turns it on without the acknowledgement.
     for text in ("prose_suggestions = true\n", 'prose_suggestions = "false"\n'):
@@ -440,3 +441,21 @@ def test_a_manuscript_held_open_says_so(tmp_path: Path, monkeypatch: pytest.Monk
     with pytest.raises(setup.SetupError, match=r"another program has .*MyNovel_v3.docx.* open"):
         setup.setup(folder)
     assert tries.count(folder / "MyNovel_v3.docx") == setup.TRIES
+
+
+def test_the_approach_is_stored_in_the_profile_and_sets_the_mode(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = _novel_folder(tmp_path)
+    first = setup.setup(folder, approach="both")  # an answer on the very first call
+    assert first["status"] == "ready" and first["settings"]["approach"] == "both"
+    ws = Path(first["workspace_path"])
+    profile = tomllib.loads((ws / "analysis" / "profile.toml").read_text())
+    assert profile["approach"] == "both" and profile["mode"] == "reader-report"
+    monkeypatch.setattr(setup, "discover", lambda _: (_ for _ in ()).throw(AssertionError))
+    out = setup.setup(folder, approach="aspects")
+    assert out["status"] == "saved" and out["settings"]["approach"] == "aspects"
+    assert settings.load(ws)["approach"] == "aspects"
+    assert tomllib.loads((ws / "analysis" / "profile.toml").read_text())["mode"] == "revision"
+    with pytest.raises(settings.SettingsError):
+        setup.setup(folder, approach="nonsense")
