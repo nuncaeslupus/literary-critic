@@ -293,6 +293,7 @@ def setup(
     manuscript: Path | None = None,
     edit_in_place: str = "",
     state_root: Path | None = None,
+    approach: str = "",
 ) -> dict[str, Any]:
     """Run discovery, create or reuse the workspace, ingest and anchor.
 
@@ -307,8 +308,16 @@ def setup(
         raise SetupError(f"{folder} is not a folder")
     settings.check(prose, ack)
     root = state_root if state_root is not None else folder / WORKSPACE_DIR
-    if manuscript is None and (prose or edit_in_place) and (root / workspace.MANIFEST).is_file():
-        return _record(folder, workspace.resolve(str(root)).root, prose, ack, edit_in_place)
+    if approach and approach not in settings.APPROACHES:
+        raise settings.SettingsError(f"the approach is one of {', '.join(settings.APPROACHES)}")
+    if (
+        manuscript is None
+        and (prose or edit_in_place or approach)
+        and (root / workspace.MANIFEST).is_file()
+    ):
+        return _record(
+            folder, workspace.resolve(str(root)).root, prose, ack, edit_in_place, approach
+        )
     found = discover(folder)
     if manuscript is not None:
         path = manuscript.expanduser()
@@ -337,7 +346,7 @@ def setup(
     structure_file = ws.root / "index" / result.version / "structure.json"
     if not result.unchanged or not structure_file.is_file():
         structure.build(ws.root, result.version)
-    current = _settings(ws.root, prose, ack, edit_in_place)
+    current = _settings(ws.root, prose, ack, edit_in_place, approach)
     out: dict[str, Any] = {
         "status": "ready",
         "workspace": _rel(folder, ws.root),
@@ -356,27 +365,38 @@ def setup(
     return out
 
 
-def _settings(root: Path, prose: str, ack: bool, edit_in_place: str) -> dict[str, Any]:
+def _settings(
+    root: Path, prose: str, ack: bool, edit_in_place: str, approach: str = ""
+) -> dict[str, Any]:
     """Record the writer's choices; the ones in force now."""
     if prose:
         settings.set_prose_suggestions(root, prose, ack, _language(root))
     if edit_in_place:
         settings.set_edit_in_place(root, edit_in_place == "yes", _language(root))
+    if approach:
+        settings.set_approach(root, approach, _language(root))
     try:
         now = settings.load(root)
-        return {k: now[k] for k in ("prose_suggestions", "edit_in_place")}
+        return {k: now[k] for k in ("prose_suggestions", "edit_in_place", "approach")}
     except settings.SettingsError as exc:  # a hand-edited profile: setup still works
-        return {"prose_suggestions": False, "edit_in_place": None, "profile_error": str(exc)}
+        return {
+            "prose_suggestions": False,
+            "edit_in_place": None,
+            "approach": None,
+            "profile_error": str(exc),
+        }
 
 
-def _record(folder: Path, root: Path, prose: str, ack: bool, edit: str) -> dict[str, Any]:
+def _record(
+    folder: Path, root: Path, prose: str, ack: bool, edit: str, approach: str = ""
+) -> dict[str, Any]:
     """An answer to a setup question on a work already set up: the manuscript is not
     read again (that takes a minute on a long novel)."""
     return {
         "status": "saved",
         "workspace": _rel(folder, root),
         "workspace_path": str(root),
-        "settings": _settings(root, prose, ack, edit),
+        "settings": _settings(root, prose, ack, edit, approach),
     }
 
 
@@ -421,6 +441,7 @@ def _cmd(args: argparse.Namespace) -> int:
             args.ack_ai_notice,
             args.manuscript,
             args.edit_in_place or "",
+            approach=args.approach or "",
         )
     except settings.NoticeRequired as exc:
         lang = args.language or _language(args.folder.expanduser() / WORKSPACE_DIR)
@@ -455,6 +476,12 @@ def register(sub: Any) -> None:
         choices=("yes", "no"),
         default=None,
         help="approved changes may be written into the file (a backup is kept each time)",
+    )
+    p.add_argument(
+        "--approach",
+        choices=tuple(settings.APPROACHES),
+        default=None,
+        help="how to go through the novel: aspects, report, or both (the report first)",
     )
     p.add_argument(
         "--prose-suggestions",

@@ -80,7 +80,8 @@ RELEASES_PAGE = "https://github.com/nuncaeslupus/literary-critic/releases/latest
 TAG = re.compile(r"v(\d+)\.(\d+)\.(\d+)")
 UPDATE_TIMEOUT = 5.0  # seconds; past it the check says nothing
 CACHE: Path | None = None  # tests; else update.json beside folders.json
-CACHE_SECONDS = 24 * 3600  # one network read a day
+CACHE_SECONDS = 24 * 3600  # one network read a day while an update waits
+NO_UPDATE_SECONDS = 30 * 60  # after a "no": a release that lands soon must be seen soon
 
 
 def _cache_file() -> Path:
@@ -169,14 +170,16 @@ def _released(release: dict[str, Any]) -> str | None:
     return tag[1:] if f"literary-critic-{tag[1:]}.mcpb" in names else None
 
 
-def _latest(force: bool = False) -> tuple[str, str] | None:
+def _latest(force: bool = False, mine: tuple[int, ...] | None = None) -> tuple[str, str] | None:
     """``(version, page)`` of the newest release with a bundle, read at most once a day
-    unless ``force``."""
+    unless ``force``; when it is not newer than ``mine`` (a "no"), only for half an hour."""
     cache = _cache_file()
     if not force:
         with contextlib.suppress(OSError, ValueError, KeyError, TypeError):
             cached = json.loads(cache.read_text(encoding="utf-8"))
-            if time.time() - float(cached["at"]) < CACHE_SECONDS:
+            newest = _parse(str(cached["latest"])) if cached["latest"] else None
+            ttl = CACHE_SECONDS if newest and mine and mine < newest else NO_UPDATE_SECONDS
+            if time.time() - float(cached["at"]) < ttl:
                 return (str(cached["latest"]), str(cached["url"])) if cached["latest"] else None
     release = _fetch_release(UPDATE_TIMEOUT)
     if release is None:
@@ -194,18 +197,23 @@ def update_check(info: dict[str, Any], network: bool = True, force: bool = False
     copy described by ``version_info``. ``yes`` only when its version is older than the
     newest release with a bundle; a source checkout, no network or any failure is
     ``unknown``."""
-    found = _latest(force) if network and info.get("source") != "checkout" else None
     mine = _parse(str(info.get("version", "")))
+    found = _latest(force, mine) if network and info.get("source") != "checkout" else None
     newest = _parse(found[0]) if found else None
     if not force and mine and newest and newest < mine:
         # read before this copy was installed (an update since): the day's cache is stale
         found = _latest(force=True)
         newest = _parse(found[0]) if found else None
+        if mine and newest and newest < mine:
+            # still older than this copy: its link means nothing
+            return {"latest": None, "url": RELEASES_PAGE, "update_available": "no"}
     if info.get("source") == "checkout" or mine is None or newest is None:
         state = "unknown"
     else:
         state = "yes" if mine < newest else "no"
     latest, url = found or (None, RELEASES_PAGE)
+    if state == "no":
+        url = RELEASES_PAGE  # nothing newer: never an old release's link
     return {"latest": latest, "url": url, "update_available": state}
 
 

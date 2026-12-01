@@ -2,7 +2,7 @@ import io
 import json
 import re
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 import pytest
 
@@ -130,7 +130,7 @@ def test_resume_named_work_returns_state_and_guide(
     assert work["draft"] == "v001"
     assert work["next_step"]["step"] == "index"
     assert work["prose_suggestions"] is False
-    assert len(out["guide"].split()) <= 400
+    assert len(out["guide"].split()) <= 460
     assert "[[...]]" in out["guide"]
     assert out["versions"] == mcp.versions()  # "which version?" answered from resume too
     assert "Never move the work to another mode" in out["stay"]  # instructions may not show
@@ -750,7 +750,7 @@ def test_a_failed_call_is_logged_with_its_arguments_and_answer(tmp_path: Path) -
     server = mcp.Server([mcp.Tool("approve", "", fails)], log=log)
     _call_raw(server, "approve", {"card": "C1"})
     line = log.getvalue().strip()
-    assert re.match(r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d call chat approve error \d+\.\ds ", line)
+    assert re.match(r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d call chat approve error \d+ms ", line)
     assert '"C1"' in line and "read it again first" in line
 
 
@@ -918,3 +918,89 @@ def test_tools_list_declares_annotations() -> None:
     for tool in listing:
         if tool["name"] not in read_only:
             assert tool["annotations"] == {"readOnlyHint": False, "destructiveHint": False}
+
+
+def test_log_marks_envelope_errors_times_calls_and_writes_one_line_at_a_time() -> None:
+    class Lines(io.StringIO):
+        writes: ClassVar[list[str]] = []
+
+        def write(self, text: str) -> int:
+            self.writes.append(text)
+            return super().write(text)
+
+    log = Lines()
+    answers: dict[str, dict[str, Any]] = {
+        "good": {"exit": 0, "output": "x"},
+        "bad": {"exit": 0, "error": "boom"},
+        "notok": {"ok": False},
+    }
+
+    def answer_for(name: str) -> Any:
+        return lambda _a: answers[name]
+
+    tools = [mcp.Tool(n, "", answer_for(n)) for n in answers]
+    server = mcp.Server(tools, log=log)
+    init = {"clientInfo": {"name": "host"}, "capabilities": {"roots": {}}}
+    server.handle({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": init})
+    for n in answers:
+        _call_raw(server, n, {})
+    lines = log.getvalue().splitlines()
+    assert '"roots"' in lines[0]
+    assert " good ok " in lines[1] and " bad error " in lines[2] and " notok error " in lines[3]
+    assert all(re.search(r" \d+ms", ln) for ln in lines[1:4])
+    assert [w for w in Lines.writes if w.strip()] == [ln + "\n" for ln in lines]
+
+
+def test_resume_reports_the_approach_and_setup_saves_it(tmp_path: Path) -> None:
+    novel = tmp_path / "Granted" / "Novel"
+    novel.mkdir(parents=True)
+    (novel / "Story.txt").write_text("A tale of two small towns. " * 60, encoding="utf-8")
+    server = mcp.Server(mcp.tools(folders.Grant([str(tmp_path / "Granted")])))
+    _call(server, "setup", {"folder": str(novel)})
+    before = _call(server, "resume", {"work": "Novel"})
+    assert before["work"]["approach"] is None and "ask it now" in before["work"]["approach_say"]
+    saved = _call(server, "setup", {"folder": str(novel), "approach": "report"})
+    assert saved["status"] == "saved" and saved["settings"]["approach"] == "report"
+    after = _call(server, "resume", {"work": "Novel"})
+    assert (
+        after["work"]["approach"] == "report"
+        and "do not ask again" in after["work"]["approach_say"]
+    )
+
+
+def test_the_index_tool_runs_each_step_without_probing_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen: list[tuple[list[str], str | None]] = []
+
+    def fake(grant: Any, work: str, argv: list[str], stdin: str | None = None) -> dict[str, Any]:
+        seen.append((argv, stdin))
+        return {"exit": 0, "output": "ok"}
+
+    monkeypatch.setattr(mcp, "run_lc", fake)
+    server = mcp.Server(mcp.tools(folders.Grant([str(tmp_path)])))
+    _call(server, "index", {"work": "w", "step": "plan", "changed": True})
+    _call(server, "index", {"work": "w", "step": "packet", "id": "e1"})
+    _call(
+        server, "index", {"work": "w", "step": "import", "id": "s2", "answer": "{}", "next": True}
+    )
+    assert seen == [
+        (["index", "plan", "--changed"], None),
+        (["index", "packet", "e1"], None),
+        (["index", "import", "s2", "--file", "-", "--next"], "{}"),
+    ]
+    assert _call_raw(server, "index", {"work": "w", "step": "packet"})["isError"]
+    assert _call_raw(server, "index", {"work": "w", "step": "eval"})["isError"]
+
+
+def test_setup_reports_standalone_doccontrol_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    other = {"kind": "extension", "name": "doc-control", "say": "x"}
+    monkeypatch.setattr(claude_app, "other_doc_control", lambda: other)
+    novel = tmp_path / "Granted" / "Novel"
+    novel.mkdir(parents=True)
+    (novel / "Story.txt").write_text("A tale of two small towns. " * 60, encoding="utf-8")
+    server = mcp.Server(mcp.tools(folders.Grant([str(tmp_path / "Granted")])))
+    assert _call(server, "setup", {"folder": str(novel)})["other_doc_control"] == other
+    assert "other_doc_control" not in _call(server, "setup", {"folder": str(novel)})

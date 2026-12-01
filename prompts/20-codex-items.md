@@ -22,6 +22,11 @@ strong one on entities, and left fields out on scenes, so it is not used.
 
 ## The loop
 
+Through the literary-critic tools each step below is the `index` tool (`step`
+plan, status, packet, import, cost; `answer` carries the JSON, `next` the next
+packet): never `run --help` to learn the commands, never a folder for answers.
+Show the writer a short progress list, a few steps, and move it as you go.
+
 1. Plan: `lc index plan --workspace <slug>`. It finds name candidates (no
    LLM), creates the Codex if needed, and prints how many packets of each kind.
    `lc index status --workspace <slug>` lists them, one line each.
@@ -38,9 +43,9 @@ strong one on entities, and left fields out on scenes, so it is not used.
      packets in parallel: one subagent per packet, on the standard tier,
      each returning its JSON. Import the answers one at a time from the main
      session.
-   - Through the literary-critic tools, pass the answer as the `run` tool's
-     `input` with `--file -`: no file is saved, so never ask the writer for a
-     folder to put answers in.
+   - Through the literary-critic tools, pass the answer as the `index` tool's
+     `answer`: no file is saved, so never ask the writer, or the app, for a
+     folder to put answers in or for the novel's folder.
    - In a plain chat, do them one after another; the bound per step is the
      same.
    - `lc index import <id> --file <answer.json> --next --workspace <slug>`

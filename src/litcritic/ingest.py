@@ -24,7 +24,7 @@ from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any
 
-from litcritic import dc
+from litcritic import dc, structure
 
 FORMATS = (".txt", ".md", ".docx", ".odt")
 META_SCHEMA = 2  # 2: each paragraph carries its doc-control address ``at``
@@ -421,3 +421,44 @@ def _write_text(ws_root: Path, version: str, source_name: str, digest: str, draf
         json.dumps(meta, ensure_ascii=False, indent=0) + "\n", encoding="utf-8"
     )
     return Result(version, False, len(draft.paragraphs), text_path, tuple(draft.notes))
+
+
+def refresh(ws_root: Path, doc: Path) -> bool:
+    """Bring the latest ingested draft up to a change written into ``doc``: its paragraphs
+    are patched in ``text/vNNN.txt``, ``vNNN.meta.json`` and the fingerprints of
+    ``index/vNNN/structure.json``, so ``find``, ``show`` and the Codex read the novel as it
+    is now, without a new version. Only when the paragraphs are the same in number (a
+    change inside a paragraph); False, nothing touched, otherwise (ingest the file again)."""
+    versions = [p for p in (ws_root / "text").glob("v*.meta.json") if p.name[:4].startswith("v")]
+    if not versions:
+        return False
+    meta_file = sorted(versions)[-1]
+    version = meta_file.name.split(".", 1)[0]
+    try:
+        meta = json.loads(meta_file.read_text(encoding="utf-8"))
+        data = doc.read_bytes()
+        draft = read(doc, data, text_mode=text_mode(ws_root))
+        text_file = ws_root / "text" / f"{version}.txt"
+        old = text_file.read_text(encoding="utf-8").split("\n")[:-1]
+        if meta.get("source_name") != doc.name or len(old) != len(draft.paragraphs):
+            return False
+        struct_file = ws_root / "index" / version / "structure.json"
+        struct = (
+            json.loads(struct_file.read_text(encoding="utf-8")) if struct_file.is_file() else None
+        )
+        if struct is not None and len(struct["paragraphs"]) != len(old):
+            return False
+    except (OSError, ValueError, KeyError, IngestError, dc.DocError):
+        return False
+    meta.update(
+        source_sha256=hashlib.sha256(data).hexdigest(),
+        words=len(draft.text.split()),
+        paragraphs=[p.meta() for p in draft.paragraphs],
+    )
+    if struct is not None:
+        for row, p in zip(struct["paragraphs"], draft.paragraphs, strict=True):
+            row[1] = structure.fingerprint(p.text)
+        struct_file.write_text(json.dumps(struct, ensure_ascii=False, indent=None) + "\n", "utf-8")
+    text_file.write_text(draft.text, encoding="utf-8")
+    meta_file.write_text(json.dumps(meta, ensure_ascii=False, indent=0) + "\n", encoding="utf-8")
+    return True

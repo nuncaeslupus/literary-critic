@@ -335,3 +335,33 @@ def test_windows_fetch_runs_hidden_powershell_and_decodes(
     monkeypatch.setattr(sys, "platform", "linux")
     monkeypatch.setattr(subprocess, "run", lambda *a, **k: pytest.fail("not Windows"))
     assert kit._windows_fetch(kit.RELEASE_URL, 4.5) is None
+
+
+def test_a_cached_release_not_newer_than_this_copy_is_dropped(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(kit, "CACHE", tmp_path / "update.json")
+    monkeypatch.setattr(kit, "_fetch_release", lambda timeout: _release("v0.1.2"))
+    kit.update_check({"version": "0.1.7", "source": "kit"}, force=True)  # an old read cached
+    got = kit.update_check({"version": "0.1.7", "source": "kit"})
+    assert got["update_available"] == "no" and got["latest"] is None
+    assert got["url"] == kit.RELEASES_PAGE
+    same = kit.update_check({"version": "0.1.2", "source": "kit"}, force=True)
+    assert same["update_available"] == "no" and same["url"] == kit.RELEASES_PAGE
+
+
+def test_a_no_is_cached_for_a_short_time_only(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    cache = tmp_path / "update.json"
+    monkeypatch.setattr(kit, "CACHE", cache)
+    monkeypatch.setattr(kit, "_fetch_release", lambda timeout: _release("v0.1.2"))
+    assert kit.update_check({"version": "0.1.2", "source": "kit"})["update_available"] == "no"
+    monkeypatch.setattr(kit, "_fetch_release", lambda timeout: pytest.fail("fetched too soon"))
+    assert kit.update_check({"version": "0.1.2", "source": "kit"})["update_available"] == "no"
+    data = json.loads(cache.read_text())
+    data["at"] -= kit.NO_UPDATE_SECONDS + 60  # half an hour later, a release has landed
+    cache.write_text(json.dumps(data))
+    monkeypatch.setattr(kit, "_fetch_release", lambda timeout: _release("v0.1.3"))
+    got = kit.update_check({"version": "0.1.2", "source": "kit"})
+    assert got["update_available"] == "yes" and got["latest"] == "0.1.3"

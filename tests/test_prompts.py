@@ -284,7 +284,7 @@ def test_guide_prompt_names_channels_rules_and_done() -> None:
     from litcritic import mcp
 
     guide = mcp.guide()
-    assert len(guide.split()) <= 400
+    assert len(guide.split()) <= 460
     assert "Plain messages" in guide and "`[[...]]`" in guide
     for rule in (
         "The writer writes",
