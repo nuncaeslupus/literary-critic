@@ -17,6 +17,7 @@ A second run with nothing changed writes nothing.
 from __future__ import annotations
 
 import argparse
+import difflib
 import json
 import os
 import platform
@@ -187,6 +188,15 @@ def discover(folder: Path) -> Discovery:
         return max(fs, key=lambda f: (f.modified, _version_number(f.path)))
 
     manuscript = newest(real)
+    # A draft held open (Word) that is at least as new as the one picked may be the current
+    # one: never take an older draft over it without saying so.
+    held = [
+        p
+        for p, why in problems.items()
+        if why == "locked" and _newer(p, manuscript) and _draft_name(p, novel)
+    ]
+    if held:
+        raise SetupError(_held(", ".join(p.name for p in held)))
     docx = [f for f in real if f.path.suffix.lower() == ".docx"]
     if manuscript.path.suffix.lower() != ".docx" and docx:
         last_docx = newest(docx)
@@ -199,6 +209,28 @@ def discover(folder: Path) -> Discovery:
     )
     in_novel = {id(f) for f in novel}
     return Discovery(manuscript, versions, [f for f in found if id(f) not in in_novel])
+
+
+def _name_key(path: Path) -> str:
+    """The file name without version marks, copy words, digits or separators."""
+    stem = re.sub(
+        r"\b(v|ver|version|draft|borrador|final|copy|copia|backup)\b", " ", path.stem.lower()
+    )
+    return re.sub(r"[\W\d_]+", "", stem)
+
+
+def _draft_name(path: Path, novel: list[Found]) -> bool:
+    """A locked file named like one of the novel's drafts (its text cannot be read)."""
+    key = _name_key(path)
+    return any(difflib.SequenceMatcher(None, key, _name_key(f.path)).ratio() >= 0.6 for f in novel)
+
+
+def _newer(path: Path, found: Found) -> bool:
+    """The file at ``path`` was saved at or after ``found`` (or its date cannot be read)."""
+    try:
+        return path.stat().st_mtime >= found.modified
+    except OSError:
+        return True
 
 
 def detect_language(words: list[str]) -> str:
@@ -245,8 +277,9 @@ CHOICE = Path("state") / "manuscript.json"
 def _held(names: str) -> str:
     return (
         f"another program has {names} open and is not letting it be read (usually Word "
-        "while it saves, or the sync client): ask the writer to save and close it in "
-        "Word, then call setup again"
+        "while it saves, or the sync client), and it may be the current draft: tell the "
+        "writer it is open in Word, ask them to save and close it, then call setup again; "
+        "never work on an older draft instead without saying so"
     )
 
 

@@ -261,7 +261,7 @@ def place(found: dict[str, Any], lang: str) -> dict[str, Any]:
             label += f": «{first}…»" if lang == "es" else f": “{first}…”"
     else:
         label = f"“{found.get('find') or found.get('at')}”"
-    out: dict[str, Any] = {"label": label, "at": str(found["at"])}
+    out: dict[str, Any] = {"label": label, "at": str(found.get("range") or found["at"])}
     if found.get("unique") and (phrase := _phrase(str(found.get("find") or ""))):
         out["find_phrase"] = phrase
     return out
@@ -280,8 +280,9 @@ def _request(op: str, payload: dict[str, Any]) -> dict[str, Any] | None:
         # the cursor at the passage's start, centred and in front: nothing selected, so a
         # key pressed by the writer cannot replace the passage
         request["mode"] = "cursor"
-        if payload.get("at"):
-            request["at"] = str(payload["at"])
+        if payload.get("range") or payload.get("at"):
+            # a range lands on the phrase; the paragraph's address on its start
+            request["at"] = str(payload.get("range") or payload["at"])
         elif phrase := _phrase(str(payload.get("find") or "")):
             request["find_phrase"] = phrase
             if payload.get("paragraphs_after"):

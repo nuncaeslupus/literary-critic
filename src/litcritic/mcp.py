@@ -614,7 +614,9 @@ def setup_work(grant: Any, a: dict[str, Any], reported: set[str] | None = None) 
 def _add_folder(grant: Any) -> Handler:
     from litcritic.folders import add_folder  # folders imports ToolError from here
 
-    return lambda a: add_folder(grant)
+    return lambda a: add_folder(
+        grant, start=str(a.get("folder") or ""), language=str(a.get("language") or "en")
+    )
 
 
 # `lc` subcommands the chat may run on a work; everything else (guard, init, kit, setup,
@@ -794,7 +796,12 @@ def places(grant: Any, work: str, targets: list[str]) -> dict[str, Any]:
     live = out.get("live")
     if out.get("status") != "ok" or not isinstance(live, dict):
         return out
-    shown: dict[str, Any] = {**live["arguments"], "writer": out.get("writer", ""), "work": work}
+    shown: dict[str, Any] = {
+        **live["arguments"],
+        "writer": out.get("writer", ""),
+        "work": work,
+        "language": out.get("language", "en"),
+    }
     if out.get("missing"):
         shown["missing"] = out["missing"]
     return shown
@@ -1134,7 +1141,10 @@ def tools(grant: Any) -> list[Tool]:
         Tool(
             "locate",
             "Take the writer to a passage in the open Word: a chapter (by its number), a "
-            'scene, a paragraph anchor or a quote. Then say only "Done.".',
+            "scene, a paragraph anchor ('c03.p5' is paragraph 5 of chapter 3's text, the "
+            "heading and subtitle not counted) or a quote, which may carry quotation marks "
+            "or an ellipsis. Then confirm in one short sentence in the writer's own language "
+            "(the one they write in), never in English by default.",
             lambda a: locate(
                 grant, str(a.get("work") or ""), str(a.get("target") or ""), a.get("go", True)
             ),
@@ -1279,8 +1289,11 @@ def tools(grant: Any) -> list[Tool]:
             "add_folder",
             "Open the folder picker on the writer's screen to add the folder that holds a "
             "novel the other tools cannot find. Offer it first; the writer's choice is the "
-            "permission.",
+            "permission. Pass `folder` (the folder the writer named, when they did) so the "
+            "picker opens there, and `language` (their language code, like en or es) so it "
+            "asks in their language.",
             _add_folder(grant),
+            {"folder": {"type": "string"}, "language": {"type": "string"}},
         ),
     ]
 

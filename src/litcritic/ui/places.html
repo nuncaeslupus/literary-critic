@@ -23,13 +23,48 @@
 </style>
 </head>
 <body>
-<div id="status">Loading places…</div>
+<div id="status"></div>
 <div id="list"></div>
 <script>
 "use strict";
 let nextId = 0;
 const pending = {};
 const status = text => { document.getElementById("status").textContent = text; };
+
+// Plain, localized words for the engine's error codes: the writer never sees a code.
+const TEXT = {
+  en: {
+    opening: "Opening in Word…",
+    generic: "Word could not go there; try again",
+    hint: "Click a place to put Word's cursor there.",
+    hintSelect: "Click a place to select it in Word.",
+    errors: {
+      ENGINE_UNAVAILABLE: "Word is not open",
+      ANCHOR_NOT_FOUND: "that passage is not in the document any more",
+      ANCHOR_AMBIGUOUS: "that passage appears more than once",
+      NOT_SELECTED: "Word did not go to that passage",
+      LOCKED: "Word has the document busy; try again in a moment",
+    },
+  },
+  es: {
+    opening: "Abriendo en Word…",
+    generic: "Word no pudo ir ahí; prueba otra vez",
+    hint: "Pulsa un lugar para llevar el cursor de Word allí.",
+    hintSelect: "Pulsa un lugar para seleccionarlo en Word.",
+    errors: {
+      ENGINE_UNAVAILABLE: "Word no está abierto",
+      ANCHOR_NOT_FOUND: "ese pasaje ya no está en el documento",
+      ANCHOR_AMBIGUOUS: "ese pasaje aparece más de una vez",
+      NOT_SELECTED: "Word no fue a ese pasaje",
+      LOCKED: "Word tiene el documento ocupado; prueba en un momento",
+    },
+  },
+};
+const words = lang => TEXT[String(lang || "en").slice(0, 2)] || TEXT.en;
+function plainError(lang, error) {
+  const t = words(lang);
+  return t.errors[(error || {}).code] || t.generic;
+}
 const send = message => window.parent.postMessage(message, "*");
 
 function request(method, params) {
@@ -73,6 +108,7 @@ async function select(doc, mode, place, work) {
 
 function render(data) {
   const list = document.getElementById("list");
+  document.body.style.display = "";
   list.replaceChildren();
   const mode = data.mode || "cursor";
   for (const place of data.places || []) {
@@ -85,20 +121,20 @@ function render(data) {
     button.append(label, mark);
     button.onclick = async () => {
       button.className = "busy";
-      mark.textContent = "…";
+      mark.textContent = words(data.language).opening;
       try {
         const reply = await select(data.doc, mode, place, data.work);
         button.className = reply.ok ? "ok" : "err";
-        mark.textContent = reply.ok ? "✓" : "✗ " + ((reply.error || {}).code || "error");
-        button.title = reply.ok ? button.title : ((reply.error || {}).message || "");
+        mark.textContent = reply.ok ? "✓" : "✗ " + plainError(data.language, reply.error);
       } catch (e) {
         button.className = "err";
-        mark.textContent = "✗ " + ((e && e.message) || "error");
+        mark.textContent = "✗ " + plainError(data.language, null);
       }
     };
     list.appendChild(button);
   }
-  status(mode === "select" ? "Click a place to select it in Word." : "Click a place to put Word's cursor there.");
+  const t = words(data.language);
+  status(mode === "select" ? t.hintSelect : t.hint);
   resize();
 }
 
@@ -114,7 +150,8 @@ window.addEventListener("message", event => {
   if (m.method === "ui/notifications/tool-result") {
     const sc = (m.params || {}).structuredContent;
     if (sc && sc.places) render(sc);
-    else status("No places to show.");
+    else { status(""); document.body.style.display = "none"; send({
+      jsonrpc: "2.0", method: "ui/notifications/size-changed", params: { width: 0, height: 0 } }); }
   }
   if (m.method === "ping" && m.id !== undefined) send({ jsonrpc: "2.0", id: m.id, result: {} });
 });

@@ -856,7 +856,7 @@ def _found(
         k, at, text = places.ordinal_of[i], places.locations.ats[i], ""
     else:
         try:
-            at = _resolve(places.source, raw)
+            at, raw = _resolve_loose(places.source, raw)
         except NotOnce as exc:
             if not exc.count and not args.quote and ANCHOR.fullmatch(target) and places.ix is None:
                 why = (
@@ -873,9 +873,41 @@ def _found(
         # for `lc word locate`: the file where lc runs, and the paragraph's address
         "path": str(doc.resolve()),
         "at": at.split(":")[0],
+        # a quote: the cursor lands on the phrase itself, not at the paragraph's start
+        **({"range": at} if i is None and ADDRESS.fullmatch(at) else {}),
         **places.find(at, text),
         "locator": places.locator(k),
     }
+
+
+QUOTE_MARKS = "\u00ab\u00bb\u201c\u201d\u201e\u201f\u2018\u2019\u201a\u2039\u203a\"'`"
+ELLIPSIS = re.compile(r"\s*(?:…|\.{3,})\s*")
+
+
+def loose_quotes(raw: str) -> list[str]:
+    """Other ways to look for a quoted target: without the quotation marks and the
+    ellipsis around or inside it. The first part of a quote with an ellipsis, then the
+    longest one (the passage the writer sees is where the first words are)."""
+    bare = " ".join(raw.strip().strip(QUOTE_MARKS + " ").split())
+    parts = [p.strip(QUOTE_MARKS + " ") for p in ELLIPSIS.split(bare)]
+    parts = [p for p in parts if p]
+    out = [bare] if bare else []
+    if parts:
+        out += [parts[0], max(parts, key=len)]
+    return [q for q in dict.fromkeys(out) if q != raw]
+
+
+def _resolve_loose(doc: Path, raw: str) -> tuple[str, str]:
+    """(range, the text matched) of a quoted target: as given, else loosely."""
+    try:
+        return _resolve(doc, raw), raw
+    except NotOnce as first:
+        for q in loose_quotes(raw):
+            try:
+                return _resolve(doc, q), q
+            except NotOnce:
+                continue
+        raise first
 
 
 def _locate(args: argparse.Namespace, root: Path) -> int:
@@ -916,6 +948,7 @@ def _places(args: argparse.Namespace, root: Path) -> int:
     arguments = {"doc": doc.name, "places": shown, "mode": "cursor"}
     live = {"tool": "live_places", "arguments": arguments}
     out: dict[str, Any] = {"status": "ok", "document": _shown(root, doc), "live": live}
+    out["language"] = args.lang
     out["writer"] = "\n".join(lines)
     if missing:
         out["missing"] = missing
