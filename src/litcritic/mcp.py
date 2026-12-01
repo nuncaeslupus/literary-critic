@@ -113,7 +113,9 @@ class Server:
     def _note(self, *parts: object) -> None:
         if self.log is not None:
             stamp = time.strftime("%Y-%m-%d %H:%M:%S")
-            print(stamp, *parts, file=self.log, flush=True)
+            line = " ".join(str(p) for p in (stamp, *parts)) + "\n"
+            self.log.write(line)  # one write per line: two servers share the file
+            self.log.flush()
 
     def handle(self, msg: Any) -> dict[str, Any] | None:
         """The response to one message, or None for a notification."""
@@ -131,7 +133,8 @@ class Server:
             info = self.client.get("clientInfo") or {}
             name = str(info.get("name") or "") if isinstance(info, dict) else ""
             self.mode = "cowork" if name.startswith("local-agent-mode") else "chat"
-            self._note("client", _brief(info), "ui" if ui else "no-ui")  # can it draw cards?
+            # can it draw cards? Its capabilities say which MCP Apps it supports.
+            self._note("client", _brief(info), _brief(caps, 1000), "ui" if ui else "no-ui")
             result: dict[str, Any] = {
                 "protocolVersion": self.client.get("protocolVersion") or PROTOCOL_VERSION,
                 "capabilities": {
@@ -189,8 +192,8 @@ class Server:
                 out = {"error": "windows_block", "detail": str(exc), **blocked}
         if is_error and isinstance(out, dict):
             out.update(_failed_places(args))
-        took = f"{time.monotonic() - began:.1f}s"  # how long the writer waited on it
-        failed = isinstance(out, dict) and (out.get("exit") or out.get("status") == "refused")
+        took = f"{round((time.monotonic() - began) * 1000)}ms"  # how long the writer waited
+        failed = _envelope_failed(out)
         if is_error or failed:  # the arguments and the answer, so it can be traced afterwards
             self._note("call", self.mode, name, "error", took, _brief(args), _brief(out, 2000))
         else:
@@ -215,6 +218,18 @@ class Server:
             if reply is not None:
                 stdout.write(json.dumps(reply, ensure_ascii=False) + "\n")
                 stdout.flush()
+
+
+def _envelope_failed(out: Any) -> bool:
+    """A tool answer that carries a failure inside an otherwise normal reply."""
+    if not isinstance(out, dict):
+        return False
+    return bool(
+        out.get("exit")
+        or out.get("error")
+        or out.get("ok") is False
+        or out.get("status") in ("refused", "error")
+    )
 
 
 def _result(msg_id: Any, result: dict[str, Any]) -> dict[str, Any]:
@@ -258,7 +273,8 @@ SETUP_NEXT = (
     "report first, then the parts they choose); who writes the words of the novel, with "
     "ai_notice shown in full above the choices (small fixes, recommended: the exact text "
     "for a comma, a synonym, an agreement; you write everything; suggested passages), "
-    "recorded with setup prose_suggestions minor, off or on (minor and on with "
+    "recorded with setup approach aspects, report or both; "
+    "who writes: setup prose_suggestions minor, off or on (minor and on with "
     "ack_ai_notice); and, only after small fixes or suggested passages, whether you may "
     "put approved changes into their file (setup edit_in_place yes or no; after you "
     "write everything, record no without asking). Save each answer in the same turn the "
@@ -266,6 +282,12 @@ SETUP_NEXT = (
     "options are the answers, the recommended one first), else as text. Then call resume "
     "with the novel's name."
 )
+APPROACH_SAY = {
+    True: "The writer has not said how to go through the novel: ask it now (05-setup.md step 3, "
+    "question 1) and record it with setup approach aspects, report or both.",
+    False: "The writer's approach is in approach (aspects: issue by issue; report: a reader's "
+    "report; both: the report first, then its parts as the plan): follow it, do not ask again.",
+}
 SETUP_SAVED = (
     "Saved. Ask the next setup question (05-setup.md step 3), or call resume with the "
     "novel's name when all are answered."
@@ -410,8 +432,9 @@ def state(ws: Workspace) -> dict[str, Any]:
         now = settings.load(ws.root)
         out["prose_suggestions"] = now["prose_suggestions"]
         out["edit_in_place"] = now["edit_in_place"]
+        out["approach"] = now["approach"]
     except (OSError, ValueError, settings.SettingsError):
-        out["prose_suggestions"], out["edit_in_place"] = False, None
+        out["prose_suggestions"], out["edit_in_place"], out["approach"] = False, None, None
     out["index"] = _index_state(ws.root)
     try:
         out["round"] = rounds.status(ws.root)
@@ -440,6 +463,8 @@ def state(ws: Workspace) -> dict[str, Any]:
     else:
         step = "next_round"
     out["next_step"] = {"step": step, "say": NEXT_STEPS[step]}
+    if out["draft"] is not None:
+        out["approach_say"] = APPROACH_SAY[out["approach"] is None]
     return out
 
 
@@ -493,12 +518,20 @@ def resume(grant: Any, work: str = "", reported: set[str] | None = None) -> dict
     out["stay"] = STAY
     if "work" in out:
         out["update"] = update()
-    if reported is not None and "work" in out and "other_doc_control" not in reported:
-        other = claude_app.other_doc_control()
-        if other:
-            reported.add("other_doc_control")
-            out["other_doc_control"] = other
+    if "work" in out:
+        _other_doc_control(out, reported)
     return out
+
+
+def _other_doc_control(out: dict[str, Any], reported: set[str] | None) -> None:
+    """Warn once per server that doc-control is also installed on its own (it is removed
+    with its own setting, and the chat must say so)."""
+    if reported is None or "other_doc_control" in reported:
+        return
+    other = claude_app.other_doc_control()
+    if other:
+        reported.add("other_doc_control")
+        out["other_doc_control"] = other
 
 
 def _resume(grant: Any, work: str) -> dict[str, Any]:
@@ -536,7 +569,7 @@ def _not_set_up(grant: Any, name: str) -> list[dict[str, str]]:
     ]
 
 
-def setup_work(grant: Any, a: dict[str, Any]) -> dict[str, Any]:
+def setup_work(grant: Any, a: dict[str, Any], reported: set[str] | None = None) -> dict[str, Any]:
     """`lc setup` on a granted folder: find the manuscript and prepare the working folder,
     or record the writer's choices on a work already set up."""
     from litcritic import folders, settings, setup
@@ -548,6 +581,7 @@ def setup_work(grant: Any, a: dict[str, Any]) -> dict[str, Any]:
     chosen = grant.confine(str(manuscript), base=folder) if manuscript else None
     prose = a.get("prose_suggestions")
     edit = a.get("edit_in_place")
+    approach = str(a.get("approach") or "").lower()
     try:
         out = folders.with_state_place(
             grant,
@@ -559,6 +593,7 @@ def setup_work(grant: Any, a: dict[str, Any]) -> dict[str, Any]:
                 chosen,
                 "" if edit is None else ("yes" if edit in (True, "yes") else "no"),
                 root,
+                approach,
             ),
         )
     except settings.NoticeRequired as exc:
@@ -572,6 +607,7 @@ def setup_work(grant: Any, a: dict[str, Any]) -> dict[str, Any]:
     except (setup.SetupError, settings.SettingsError, OSError, ValueError) as exc:
         raise ToolError("setup_failed", message=str(exc), **winblock.advice(exc)) from None
     out["say"] = SETUP_SAVED if out.get("status") == "saved" else SETUP_NEXT
+    _other_doc_control(out, reported)
     return out
 
 
@@ -700,6 +736,30 @@ def _run_argv(
     if code and not blocked:  # only a failed command: the output may quote the novel
         blocked = winblock.advice(f"{err.getvalue()}\n{text}")
     return {**result, **blocked}
+
+
+INDEX_STEPS = ("plan", "status", "packet", "import", "cost")
+
+
+def index_step(grant: Any, a: dict[str, Any]) -> dict[str, Any]:
+    """One ``lc index`` step as its own tool, so the chat never probes ``run`` for its usage."""
+    step = str(a.get("step") or "")
+    if step not in INDEX_STEPS:
+        raise ToolError("not_allowed", step=step, allowed=list(INDEX_STEPS))
+    argv = ["index", step]
+    if step in ("packet", "import"):
+        if not str(a.get("id") or "").strip():
+            raise ToolError("missing_arguments", missing=["id"])
+        argv.append(str(a["id"]))
+    if step == "plan" and a.get("changed"):
+        argv.append("--changed")
+    if step == "import":
+        if a.get("answer") is None:
+            raise ToolError("missing_arguments", missing=["answer"])
+        argv += ["--file", "-", *(["--next"] if a.get("next") else [])]
+    return run_lc(
+        grant, str(a.get("work") or ""), argv, str(a["answer"]) if step == "import" else None
+    )
 
 
 WORK_HINT = (
@@ -1063,6 +1123,22 @@ def tools(grant: Any) -> list[Tool]:
             ("work", "command"),
         ),
         Tool(
+            "index",
+            "Index the novel in steps (20-codex-items.md): plan (add changed for a new draft), "
+            "status, packet (id), import (id, answer: the JSON answer, passed here, never in "
+            "a file; next prints the next packet), cost. No need to ask `run` for help.",
+            lambda a: index_step(grant, a),
+            {
+                "work": WORK_ARG,
+                "step": {"enum": list(INDEX_STEPS)},
+                "id": {"type": "string", "description": "the packet (e1, s2, n1, l1)"},
+                "answer": {"type": "string", "description": "the packet's JSON answer"},
+                "changed": {"type": "boolean"},
+                "next": {"type": "boolean"},
+            },
+            ("work", "step"),
+        ),
+        Tool(
             "locate",
             "Take the writer to a passage in the open Word: a chapter (by its number), a "
             "scene, a paragraph anchor ('c03.p5' is paragraph 5 of chapter 3's text, the "
@@ -1195,13 +1271,17 @@ def tools(grant: Any) -> list[Tool]:
             "Set up a novel the writer starts on for the first time (resume lists it under "
             "not_set_up): find its manuscript in the folder and prepare the work. Call it "
             "again on the same folder to record the writer's choices.",
-            lambda a: setup_work(grant, a),
+            lambda a: setup_work(grant, a, reported),
             {
                 "folder": {"type": "string", "description": "the folder holding the novel"},
                 "manuscript": {"type": "string", "description": "the writer's choice of file"},
                 "prose_suggestions": {"enum": ["off", "minor", "on"]},
                 "ack_ai_notice": {"type": "boolean"},
                 "edit_in_place": {"type": "boolean"},
+                "approach": {
+                    "enum": ["aspects", "report", "both"],
+                    "description": "how the writer wants to go through the novel",
+                },
             },
             ("folder",),
         ),

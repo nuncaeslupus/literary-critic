@@ -18,6 +18,7 @@ otherwise the ``.docx`` the tool read most recently (``lc ingest`` records it).
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import json
 import os
@@ -464,6 +465,8 @@ def _written(
 ) -> Path:
     """Record what doc-control wrote: the new bytes as read, and a log line."""
     after = ingest.record_read(ws_root, doc)
+    with contextlib.suppress(OSError, ValueError, dc.DocError):
+        ingest.refresh(ws_root, doc)  # find and the index read the change at once
     backup = Path(str(result.get("backup", "")))
     entry = {
         "at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),

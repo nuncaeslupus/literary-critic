@@ -310,3 +310,23 @@ def test_hard_wrapped_docx_is_flagged(tmp_path: Path, capsys: pytest.CaptureFixt
     plain.write_bytes(docgen.docx([(b, False) for b in blocks]))
     assert main(["ingest", str(plain), "--workspace", str(ws)]) == 0
     assert "hard-wrapped" not in capsys.readouterr().out
+
+
+def test_docgen_clean_mode_is_a_valid_package_without_planted_defects() -> None:
+    import io
+    import zipfile
+
+    paras = [("Chapter one", True)] + [
+        (f"A plain sentence number {i} of the story.", False) for i in range(40)
+    ]
+    messy = docgen.docx(paras, seed=3)
+    clean = docgen.docx(paras, seed=3, clean=True)
+    mess = zipfile.ZipFile(io.BytesIO(messy)).read("word/document.xml").decode()
+    assert "<w:del>" in mess or "instrText" in mess or "footnoteReference" in mess
+    with zipfile.ZipFile(io.BytesIO(clean)) as zf:
+        names = set(zf.namelist())
+        xml = zf.read("word/document.xml").decode()
+    assert {"_rels/.rels", "word/_rels/document.xml.rels"} <= names
+    assert not any(t in xml for t in ("<w:del>", "instrText", "softHyphen", "footnoteReference"))
+    draft = ingest.read(DOCX, clean)
+    assert [p.text for p in draft.paragraphs] == [t for t, _ in paras]

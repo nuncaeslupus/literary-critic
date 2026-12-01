@@ -17,7 +17,15 @@ from pathlib import Path
 from typing import Any
 
 PROFILE = Path("analysis") / "profile.toml"
-KEYS = ("prose_suggestions", "ai_notice_ack", "edit_in_place")
+KEYS = ("prose_suggestions", "ai_notice_ack", "edit_in_place", "approach")
+
+# The writer's answer to "how shall we go through the novel?" and the profile ``mode`` it
+# means (both: the report first, then its parts as the plan).
+APPROACHES: dict[str, str] = {
+    "aspects": "revision",
+    "report": "reader-report",
+    "both": "reader-report",
+}
 
 AI_NOTICE = {
     "en": (
@@ -106,6 +114,8 @@ def _settings(profile: dict[str, Any]) -> dict[str, Any]:
         "ai_notice_ack": ack,
         # The writer's answer to "may approved changes go into the file?"; None = not asked.
         "edit_in_place": edit if isinstance(edit, bool) else None,
+        # None = not asked yet
+        "approach": profile.get("approach") if profile.get("approach") in APPROACHES else None,
     }
 
 
@@ -171,4 +181,14 @@ def set_edit_in_place(ws_root: Path, on: bool, language: str = "en") -> dict[str
     """Record whether approved changes may be applied to the writer's file."""
     if load(ws_root)["edit_in_place"] is not on:
         _write(ws_root, {"edit_in_place": on}, language)
+    return load(ws_root)
+
+
+def set_approach(ws_root: Path, approach: str, language: str = "en") -> dict[str, Any]:
+    """Record how the writer wants to go through the novel (a APPROACHES key); the
+    profile ``mode`` follows it, so the plan starts the way they chose."""
+    if approach not in APPROACHES:
+        raise SettingsError(f"the approach is one of {', '.join(APPROACHES)}")
+    if load(ws_root)["approach"] != approach or _read(ws_root).get("mode") != APPROACHES[approach]:
+        _write(ws_root, {"mode": APPROACHES[approach], "approach": approach}, language)
     return load(ws_root)

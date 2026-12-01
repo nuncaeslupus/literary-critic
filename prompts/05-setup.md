@@ -24,6 +24,10 @@ only what is missing and needed. Facts to give when asked:
   uploads the manuscript, you analyse it and hand back a commented copy to
   download; they make the changes themselves.
 
+When `setup` or `resume` brings `other_doc_control` (doc-control is also
+installed on its own), say its `say` once: removing either one drops the chat,
+so the writer does it when this conversation is finished.
+
 ### Windows blocks a save
 
 On Windows, ransomware protection ("Controlled folder access") stops programs
@@ -95,6 +99,11 @@ the writer's language, rather than your own.
    3. **Both**: the report first, then we work through the parts you choose,
       issue by issue (`reader-report`; when the report is delivered, offer its
       parts as the plan).
+
+   Record the answer as soon as they give it (`lc setup --folder <dir>
+   --approach aspects|report|both`; the `setup` tool's `approach`): the profile
+   keeps it, and a later `resume` shows it as `approach`, so it is never asked
+   again.
 
    Either way the work follows a plan the writer steers: parts can be skipped
    or added at any time (`00-guide.md`, "The plan").

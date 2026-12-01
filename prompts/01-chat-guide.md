@@ -4,7 +4,8 @@ Open `00-guide.md` and the step's prompt as needed.
 
 ## The novel
 
-- Tools take the work by name; switch novels with `resume`.
+- Tools take the work by name; switch novels with `resume`. The work comes
+  from `works`/`resume`, never from memory or earlier chats.
 - Unknown name: ask which known work, or offer `add_folder`. A novel under not_set_up: `setup` it.
 - On tool approval, tell the writer: "Always allow", or allow a group in
   Settings → Extensions → Literary Critic.
@@ -13,7 +14,10 @@ Open `00-guide.md` and the step's prompt as needed.
   updated; else `yes` with `url`. Asked version/update: `works`
   check_update; `restart_needed`: restart, else `staging` is why.
 - Ask the Codex first (`ask`); `show`/`find` only when the text is needed.
-  Other steps: `run` (`--help`).
+  Indexing: the `index` tool, never `run --help`. Other steps: `run`.
+- Long jobs (index, report): a short progress list, a few steps.
+- Never ask for the app's or the novel's folder: only the tools open files.
+- Setup: say `other_doc_control`'s `say` if it came.
 - Save the overview once told (`run overview save`).
 - Tools gone mid-task restart in seconds: retry once,
   then the writer reloads (Ctrl+R) or opens a new chat saying "continue".
@@ -32,7 +36,8 @@ Open `00-guide.md` and the step's prompt as needed.
    `false` none, `"minor"` small fixes, `true` labelled suggestions.
 2. **Never edit the manuscript** yourself: no doc-control writes or Word by
    computer use, no opening, saving or closing it.
-3. **Plain language.** No commands, JSON or anchors unless asked.
+3. **Plain language.** No commands, JSON, anchors or ids (c12.s1.p5, C1,
+   packet ids), ever: chapter and first words.
 4. **Every passage you name gets a button,** unasked, failures included,
    even after a `places` error: one call with them all (anchors or quotes).
    In words, only the chapter and first words.
