@@ -144,6 +144,23 @@ def test_a_held_file_older_than_the_draft_does_not_block(
     assert setup.discover(folder).manuscript.path != oldest
 
 
+def test_an_unrelated_document_open_in_word_does_not_block(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = _novel_folder(tmp_path)
+    other = _put(folder, "Invoice March.docx", (folder / "MyNovel_v3.docx").read_bytes(), 30)
+    real = ingest.read
+
+    def held(path: Path, *a: object, **k: object) -> ingest.Draft:
+        if path == other:
+            raise PermissionError(13, "Permission denied")
+        return real(path, *a, **k)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(ingest, "read", held)
+    monkeypatch.setattr(setup, "TRIES", 1)
+    assert setup.discover(folder).manuscript.path != other
+
+
 # -- #275 -----------------------------------------------------------------------
 
 
@@ -154,6 +171,7 @@ def test_places_card_speaks_plainly_and_hides_when_empty() -> None:
     assert '"✗ " + ((reply.error' not in html  # no raw code on the button
     assert "No places to show." not in html
     assert 'display = "none"' in html
+    assert 'document.body.style.display = ""' in html
 
 
 def test_places_passes_the_writers_language_to_the_card(

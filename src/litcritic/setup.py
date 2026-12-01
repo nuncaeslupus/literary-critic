@@ -17,6 +17,7 @@ A second run with nothing changed writes nothing.
 from __future__ import annotations
 
 import argparse
+import difflib
 import json
 import os
 import platform
@@ -189,7 +190,11 @@ def discover(folder: Path) -> Discovery:
     manuscript = newest(real)
     # A draft held open (Word) that is at least as new as the one picked may be the current
     # one: never take an older draft over it without saying so.
-    held = [p for p, why in problems.items() if why == "locked" and _newer(p, manuscript)]
+    held = [
+        p
+        for p, why in problems.items()
+        if why == "locked" and _newer(p, manuscript) and _draft_name(p, novel)
+    ]
     if held:
         raise SetupError(_held(", ".join(p.name for p in held)))
     docx = [f for f in real if f.path.suffix.lower() == ".docx"]
@@ -204,6 +209,20 @@ def discover(folder: Path) -> Discovery:
     )
     in_novel = {id(f) for f in novel}
     return Discovery(manuscript, versions, [f for f in found if id(f) not in in_novel])
+
+
+def _name_key(path: Path) -> str:
+    """The file name without version marks, copy words, digits or separators."""
+    stem = re.sub(
+        r"\b(v|ver|version|draft|borrador|final|copy|copia|backup)\b", " ", path.stem.lower()
+    )
+    return re.sub(r"[\W\d_]+", "", stem)
+
+
+def _draft_name(path: Path, novel: list[Found]) -> bool:
+    """A locked file named like one of the novel's drafts (its text cannot be read)."""
+    key = _name_key(path)
+    return any(difflib.SequenceMatcher(None, key, _name_key(f.path)).ratio() >= 0.6 for f in novel)
 
 
 def _newer(path: Path, found: Found) -> bool:

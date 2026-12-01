@@ -108,6 +108,7 @@ async function select(doc, mode, place, work) {
 
 function render(data) {
   const list = document.getElementById("list");
+  document.body.style.display = "";
   list.replaceChildren();
   const mode = data.mode || "cursor";
   for (const place of data.places || []) {
