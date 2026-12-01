@@ -55,9 +55,9 @@ def test_a_quoted_target_is_matched_loosely(monkeypatch: pytest.MonkeyPatch) -> 
         docx_cli._resolve_loose(Path("x.docx"), "«no está»")
 
 
-def test_a_quote_lands_on_the_phrase_not_the_paragraph_start() -> None:
+def test_a_quote_lands_on_the_phrase_not_the_paragraph_start(tmp_path: Path) -> None:
     found = {
-        "path": "/n/N.docx",
+        "path": str(tmp_path / "N.docx"),
         "at": "p3#abcd",
         "range": "p3#abcd:120-130",
         "find": "una frase",
