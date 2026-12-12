@@ -1,0 +1,12 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+type: software
+title: literary-critic
+abstract: "Lets an LLM read a full novel manuscript the way a professional editor would, across many chat sessions and drafts."
+authors:
+  - alias: nuncaeslupus
+repository-code: "https://github.com/nuncaeslupus/literary-critic"
+url: "https://github.com/nuncaeslupus/literary-critic"
+license: MIT
+version: 0.1.32
+date-released: 2026-12-01
