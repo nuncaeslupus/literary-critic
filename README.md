@@ -5,7 +5,7 @@
 <!-- /claude-arsenal:attribution -->
 
 [![CI](https://github.com/nuncaeslupus/literary-critic/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/nuncaeslupus/literary-critic/actions/workflows/ci.yml)
-[![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/nuncaeslupus/literary-critic/badge)](https://securityscorecards.dev/viewer/?uri=github.com/nuncaeslupus/literary-critic)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/nuncaeslupus/literary-critic/badge)](https://scorecard.dev/viewer/?uri=github.com/nuncaeslupus/literary-critic)
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/18050/badge)](https://www.bestpractices.dev/projects/18050)
 [![Ask DeepWiki](https://img.shields.io/badge/Ask-DeepWiki-blue)](https://deepwiki.com/nuncaeslupus/literary-critic)
 [![Context7](https://img.shields.io/badge/Context7-docs-0a7cff)](https://context7.com/nuncaeslupus/literary-critic)
