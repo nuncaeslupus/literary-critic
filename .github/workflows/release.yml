@@ -26,7 +26,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
       - id: version
@@ -40,7 +40,7 @@ jobs:
             echo "v$v is already released"; echo "skip=1" >> "$GITHUB_OUTPUT"
           fi
       - if: steps.version.outputs.skip != '1'
-        uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.9.7"  # the uv the Claude app downloads
       - if: steps.version.outputs.skip != '1'
@@ -48,7 +48,7 @@ jobs:
       - if: steps.version.outputs.skip != '1'
         run: python scripts/pack_mcpb.py --out dist
       - if: steps.version.outputs.skip != '1'
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
       - if: steps.version.outputs.skip != '1'
