@@ -156,7 +156,7 @@ def _quote(span: Span, text: str, g0: int, g1: int) -> None:
         span.exact = ""
         span.head, span.tail = body[:HEAD], body[-HEAD:]
         span.length = len(body)
-        span.sha1 = hashlib.sha1(body.encode("utf-8")).hexdigest()
+        span.sha1 = hashlib.sha1(body.encode("utf-8"), usedforsecurity=False).hexdigest()
     else:
         span.exact, span.head, span.tail, span.length, span.sha1 = body, "", "", 0, ""
 
@@ -200,7 +200,7 @@ def matches(span: Span, text: str, g0: int, g1: int) -> bool:
         return (
             body.startswith(span.head)
             and body.endswith(span.tail)
-            and hashlib.sha1(body.encode("utf-8")).hexdigest() == span.sha1
+            and hashlib.sha1(body.encode("utf-8"), usedforsecurity=False).hexdigest() == span.sha1
         )
     return text[g0:g1] == span.exact
 

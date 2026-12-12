@@ -119,7 +119,7 @@ def _windows_fetch(url: str, timeout: float) -> bytes | None:
     exe = exe / "System32" / "WindowsPowerShell" / "v1.0" / "powershell.exe"
     script = WINDOWS_FETCH.format(secs=max(1, int(timeout) - 1), url=url)
     try:
-        done = subprocess.run(
+        done = subprocess.run(  # noqa: S603  argv list, no shell; fixed powershell.exe path, URL is the fixed RELEASE_URL constant
             [str(exe), "-NoProfile", "-NonInteractive", "-Command", script],
             capture_output=True,
             timeout=timeout,
@@ -140,7 +140,7 @@ def _fetch_release(timeout: float) -> dict[str, Any] | None:
     req = urllib.request.Request(RELEASE_URL, headers={"User-Agent": "literary-critic"})
     try:
         try:
-            with urllib.request.urlopen(req, timeout=timeout) as resp:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310  RELEASE_URL is a fixed https constant, never user input
                 body = resp.read()
         except Exception as exc:
             if not _cert_unverified(exc):

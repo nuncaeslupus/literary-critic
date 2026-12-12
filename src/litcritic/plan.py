@@ -253,11 +253,11 @@ def apply(state: dict[str, Any], event: dict[str, Any]) -> dict[str, Any]:
         _renumber(new)
     elif name in _EVENT_TARGET:
         part = _find(new, event["part"])
-        assert part is not None
+        assert part is not None  # noqa: S101  mypy narrowing of an Optional set just above
         part["status"] = _EVENT_TARGET[name]
     elif name == "moved":
         part = _find(new, event["part"])
-        assert part is not None
+        assert part is not None  # noqa: S101  mypy narrowing of an Optional set just above
         new["parts"].remove(part)
         after = data.get("after")
         at = 0 if not after else 1 + new["parts"].index(_find(new, after))
@@ -265,7 +265,7 @@ def apply(state: dict[str, Any], event: dict[str, Any]) -> dict[str, Any]:
         _renumber(new)
     elif name == "edited":
         part = _find(new, event["part"])
-        assert part is not None
+        assert part is not None  # noqa: S101  mypy narrowing of an Optional set just above
         if "title" in data:
             part["title"] = data["title"]
         if "refs" in data:

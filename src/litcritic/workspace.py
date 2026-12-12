@@ -74,8 +74,8 @@ def _git_toplevel(path: Path) -> Path | None:
     while not probe.exists():
         probe = probe.parent
     try:
-        out = subprocess.run(
-            ["git", "-C", str(probe), "rev-parse", "--show-toplevel"],
+        out = subprocess.run(  # noqa: S603  argv list, no shell; git rev-parse on the path being checked
+            ["git", "-C", str(probe), "rev-parse", "--show-toplevel"],  # noqa: S607  git resolved from PATH by design
             capture_output=True,
             text=True,
             check=True,

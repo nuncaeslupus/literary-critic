@@ -318,7 +318,7 @@ class View:
         for name, t in self.cx.types.items():
             cols = ", ".join(f"json_extract(i.fields_json, '$.{c}') AS \"{c}\"" for c in t.columns)
             self.conn.execute(
-                f'CREATE VIEW "v_{name}" AS SELECT i.id, i.status, i.text,'
+                f'CREATE VIEW "v_{name}" AS SELECT i.id, i.status, i.text,'  # noqa: S608  name and columns are NAME-regex validated type identifiers (load_types)
                 f" {cols + ',' if cols else ''}"
                 " (SELECT start_idx FROM spans s WHERE s.item_id = i.id AND s.k = 0) AS para_idx,"
                 " (SELECT COALESCE(SUM(words), 0) FROM spans s WHERE s.item_id = i.id) AS words"
@@ -379,7 +379,7 @@ class View:
             except (ValueError, KeyError, TypeError, AttributeError):
                 continue  # a damaged log line is skipped; `lc codex check` reports the Codex
             rows.append(tuple(cell(x) for x in row))
-        self.conn.executemany(f"INSERT INTO changes VALUES ({','.join('?' * 12)})", rows)
+        self.conn.executemany(f"INSERT INTO changes VALUES ({','.join('?' * 12)})", rows)  # noqa: S608  only "?" placeholders are interpolated
 
     def _build_tokens(self) -> None:
         rows = []

@@ -24,3 +24,13 @@ If you have a fix, describe it in an issue. A snippet or a diff pasted into the
 issue is fine, and if it is used you will be credited in the commit.
 
 This may change as the project grows; this file will say so when it does.
+
+## Secure development
+
+- Ruff runs the `S` (flake8-bandit) security rules over the whole repo; `assert` and
+  subprocess rules are relaxed only under `tests/`. Any `# noqa: S###` must say why.
+- `tests/test_fuzz.py` (Hypothesis, about 200 examples per property) feeds random bytes and
+  garbled text to the manuscript reader, which must succeed or raise `IngestError`.
+- Fingerprints that are not security (content hashes) pass `usedforsecurity=False`.
+- Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md), never in a
+  public issue; `make guard` also keeps manuscript content out of the repo.

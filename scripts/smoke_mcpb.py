@@ -57,8 +57,8 @@ def _env() -> dict[str, str]:
 
 
 def _installed(bundle: Path) -> dict[str, str]:
-    out = subprocess.run(
-        ["uv", "pip", "list", "--format", "json", "--directory", str(bundle)],
+    out = subprocess.run(  # noqa: S603  argv list, no shell; runs the freshly built bundle under smoke test
+        ["uv", "pip", "list", "--format", "json", "--directory", str(bundle)],  # noqa: S607  uv resolved from PATH by design
         check=True,
         capture_output=True,
         text=True,
@@ -74,8 +74,8 @@ def _rpc(bundle: Path, folders: Path) -> list[dict[str, object]]:
         {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "works"}},
     ]
     env = {**_env(), "LITCRITIC_FOLDERS": str(folders / "folders.json")}
-    done = subprocess.run(
-        ["uv", "run", "--frozen", "--directory", str(bundle), "launch.py", str(folders)],
+    done = subprocess.run(  # noqa: S603  argv list, no shell; runs the freshly built bundle under smoke test
+        ["uv", "run", "--frozen", "--directory", str(bundle), "launch.py", str(folders)],  # noqa: S607  uv resolved from PATH by design
         input="".join(json.dumps(s) + "\n" for s in sends),
         capture_output=True,
         text=True,
@@ -94,8 +94,10 @@ def smoke(mcpb: Path) -> list[str]:
         bundle = Path(tmp) / "bundle"
         with zipfile.ZipFile(mcpb) as z:
             z.extractall(bundle)
-        subprocess.run(
-            ["uv", "sync", "--frozen", "--directory", str(bundle)], check=True, env=_env()
+        subprocess.run(  # noqa: S603  argv list, no shell; runs the freshly built bundle under smoke test
+            ["uv", "sync", "--frozen", "--directory", str(bundle)],  # noqa: S607  uv from PATH by design
+            check=True,
+            env=_env(),
         )
         problems = version_problems(_installed(bundle), (bundle / "uv.lock").read_text("utf-8"))
         replies = _rpc(bundle, Path(tmp))
@@ -107,7 +109,7 @@ def smoke(mcpb: Path) -> list[str]:
             problems.append(f"works failed: {works}")
         if sys.platform == "win32":
             probe = ["uv", "run", "--frozen", "--directory", str(bundle), "python", "-c"]
-            got = subprocess.run([*probe, "import win32com.client"], env=_env(), check=False)
+            got = subprocess.run([*probe, "import win32com.client"], env=_env(), check=False)  # noqa: S603  argv list, no shell; runs the freshly built bundle under smoke test
             if got.returncode:
                 problems.append("pywin32 does not import")
     return problems
