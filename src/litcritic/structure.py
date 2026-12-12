@@ -53,7 +53,7 @@ def fingerprint(text: str) -> str:
     if not folded.isascii():  # drop the combining marks (each distinct character checked once)
         for mark in [c for c in set(folded) if unicodedata.combining(c)]:
             folded = folded.replace(mark, "")
-    return hashlib.sha1(" ".join(folded.split()).encode()).hexdigest()[:12]
+    return hashlib.sha1(" ".join(folded.split()).encode(), usedforsecurity=False).hexdigest()[:12]
 
 
 @dataclass

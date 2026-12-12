@@ -20,7 +20,7 @@ EXTENSION_DIR = "extension"
 
 
 def _run(*cmd: str) -> str:
-    return subprocess.run(cmd, cwd=ROOT, check=True, capture_output=True, text=True).stdout
+    return subprocess.run(cmd, cwd=ROOT, check=True, capture_output=True, text=True).stdout  # noqa: S603  argv list, no shell; git/gh command assembled by the release script
 
 
 def sha256(path: Path) -> str:

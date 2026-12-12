@@ -135,8 +135,10 @@ def status() -> dict[str, bool]:
 
 
 def _get(url: str) -> bytes:
-    req = urllib.request.Request(url, headers={"User-Agent": "literary-critic"})
-    with urllib.request.urlopen(req, timeout=120) as resp:
+    if not url.startswith("https://"):
+        raise ValueError(f"refusing a non-https download: {url!r}")
+    req = urllib.request.Request(url, headers={"User-Agent": "literary-critic"})  # noqa: S310  _get refuses any non-https URL first
+    with urllib.request.urlopen(req, timeout=120) as resp:  # noqa: S310  _get refuses any non-https URL first
         body: bytes = resp.read()
         return body
 

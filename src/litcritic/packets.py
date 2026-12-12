@@ -292,7 +292,7 @@ def scene_hashes(draft: Draft) -> dict[str, str]:
     out: dict[str, str] = {}
     for sc in draft.scenes:
         body = "\n".join(draft.paragraphs[sc["start"] : sc["end"] + 1])
-        out[sc["id"]] = hashlib.sha1(body.encode("utf-8")).hexdigest()[:16]
+        out[sc["id"]] = hashlib.sha1(body.encode("utf-8"), usedforsecurity=False).hexdigest()[:16]
     return out
 
 

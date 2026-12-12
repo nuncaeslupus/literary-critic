@@ -592,9 +592,9 @@ def test_mentions_longest_match_counts_once(ws: Path) -> None:
     # exact_case: only 'Guest' with a capital counts; without it 'guest' counts too
     guest = _entity(ws, kind="character", name="Guest", exact_case=True)
     loose = _entity(ws, kind="character", name="Mr. Guest", aliases=["guest"])
-    forms = _mentions(ws, f"SELECT DISTINCT form FROM mentions WHERE entity_id = '{guest.id}'")
+    forms = _mentions(ws, f"SELECT DISTINCT form FROM mentions WHERE entity_id = '{guest.id}'")  # noqa: S608  test SQL built from ids the test just created
     assert forms == [("Guest",)]
-    forms = _mentions(ws, f"SELECT DISTINCT form FROM mentions WHERE entity_id = '{loose.id}'")
+    forms = _mentions(ws, f"SELECT DISTINCT form FROM mentions WHERE entity_id = '{loose.id}'")  # noqa: S608  test SQL built from ids the test just created
     assert {f for (f,) in forms} >= {"guest", "Guest"}
 
 
@@ -602,7 +602,7 @@ def test_titles_count_only_in_scenes_naming_the_entity(ws: Path) -> None:
     lan = _entity(
         ws, kind="character", name="Lanyon", aliases=["Dr. Lanyon"], titles=["the lawyer"]
     )
-    rows = _mentions(ws, f"SELECT scene, via, form FROM mentions WHERE entity_id = '{lan.id}'")
+    rows = _mentions(ws, f"SELECT scene, via, form FROM mentions WHERE entity_id = '{lan.id}'")  # noqa: S608  test SQL built from ids the test just created
     named = {s for s, via, _ in rows if via in ("name", "alias")}
     titled = [(s, f) for s, via, f in rows if via == "title"]
     assert titled and {s for s, _ in titled} <= named

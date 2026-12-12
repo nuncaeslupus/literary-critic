@@ -208,7 +208,7 @@ class Locations:
 
     def _fetch(self, indexes: list[int]) -> None:
         """Ask doc-control for the rows of these paragraphs (``load_some``), in one go."""
-        assert self._load_some is not None
+        assert self._load_some is not None  # noqa: S101  mypy narrowing of an Optional set just above
         wanted = [self.ats[i] for i in indexes if 0 <= i < len(self.ats)]
         wanted = [at for at in wanted if at not in self._some]
         if not wanted:

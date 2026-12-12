@@ -81,8 +81,8 @@ def check(files: dict[str, str], terms: list[str]) -> list[Violation]:
 
 
 def _git(repo: Path, *args: str) -> str:
-    return subprocess.run(
-        ["git", "-C", str(repo), *args],
+    return subprocess.run(  # noqa: S603  argv list, no shell; git -C on the repo being guarded
+        ["git", "-C", str(repo), *args],  # noqa: S607  git resolved from PATH by design
         capture_output=True,
         text=True,
         encoding="utf-8",

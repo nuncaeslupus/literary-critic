@@ -50,7 +50,7 @@ def paragraphs(text: str) -> list[str]:
 
 def generate(text: str, seed: int, rate: float = 0.05) -> Draft:
     """Edit about ``rate`` of the paragraphs, cycling through every edit kind."""
-    rng = random.Random(seed)
+    rng = random.Random(seed)  # noqa: S311  seeded RNG for reproducible synthetic test data, not security
     source = paragraphs(text)
     items = [_Item(p, [i]) for i, p in enumerate(source)]
     vocab = sorted({w for p in source for w in p.split()})
@@ -144,6 +144,6 @@ def _finish(items: list[_Item], old_count: int, ops: list[dict[str, object]]) ->
             entry = old[i]
             entry["kind"] = it.kind
             targets = entry["new"]
-            assert isinstance(targets, list)
+            assert isinstance(targets, list)  # noqa: S101  mypy narrowing: the parsed value is a list here
             targets.append(j)
     return Draft([it.text for it in items], old, new, ops)
