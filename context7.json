@@ -1,0 +1,7 @@
+{
+  "$schema": "https://context7.com/schema/context7.json",
+  "projectTitle": "literary-critic",
+  "description": "Lets an LLM read a full novel manuscript the way a professional editor would: stable anchors, a Codex, editorial checks and prioritised revision rounds, with the CLI and MCP server.",
+  "folders": ["docs", "prompts", "checklist"],
+  "excludeFolders": ["tests", "corpus", "arsenal", "claude-arsenal", ".claude", "extension", "kit", "tools", "scripts", "status"]
+}

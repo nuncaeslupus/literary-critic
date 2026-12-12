@@ -15,3 +15,5 @@ literary-critic indexes the manuscript into stable anchors and a knowledge base 
 
 - [Contributing](https://github.com/nuncaeslupus/literary-critic/blob/main/CONTRIBUTING.md)
 - [Security policy](https://github.com/nuncaeslupus/literary-critic/blob/main/SECURITY.md)
+- [Changelog](https://github.com/nuncaeslupus/literary-critic/blob/main/CHANGELOG.md)
+- [Code of conduct](https://github.com/nuncaeslupus/literary-critic/blob/main/CODE_OF_CONDUCT.md)
