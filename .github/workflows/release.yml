@@ -54,7 +54,7 @@ jobs:
       - if: steps.version.outputs.skip != '1'
         run: |
           mkdir dist/unpacked
-          unzip -q dist/literary-critic-*.mcpb -d dist/unpacked
+          python -m zipfile -e dist/literary-critic-*.mcpb dist/unpacked
           npx -y @anthropic-ai/mcpb@2.1.2 validate dist/unpacked/manifest.json
           rm -rf dist/unpacked
       - if: steps.version.outputs.skip != '1'
