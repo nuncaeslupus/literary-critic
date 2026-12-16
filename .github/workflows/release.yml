@@ -17,6 +17,7 @@ concurrency:
 jobs:
   release:
     permissions:
+      actions: write # start demo.yml after the release
       contents: write
       id-token: write
       attestations: write
@@ -81,3 +82,8 @@ jobs:
           gh release create "v$v" "dist/literary-critic-$v.mcpb" dist/SHA256SUMS dist/*.whl \
             "dist/requirements-$v.txt" dist/release.json \
             --target "$GITHUB_SHA" --title "literary-critic $v" --notes-file dist/notes.md
+      - name: Re-record the README demo GIF
+        # A release made with GITHUB_TOKEN fires no `release` event, so start demo.yml directly.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run demo.yml --repo "$GITHUB_REPOSITORY" --ref main
