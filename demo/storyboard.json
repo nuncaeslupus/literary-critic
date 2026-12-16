@@ -1,0 +1,35 @@
+{
+  "size": [1280, 720],
+  "fps": 15,
+  "font": "'Libre Baskerville','Liberation Serif','Times New Roman',serif",
+  "theme": {
+    "bg": "#f1e7d0", "panel": "#fbf6ea", "ink": "#2b2118", "dim": "#7a6a55",
+    "accent": "#8c2f1b", "accent2": "#1f4e6b", "userBubble": "#1f4e6b",
+    "line": "rgba(60,40,20,.18)", "shadow": "rgba(60,40,20,.28)",
+    "k": "#8c2f1b", "s": "#1f4e6b", "n": "#8c2f1b"
+  },
+  "scenes": [
+    { "type": "title", "dur": 3.4, "text": "Finished your novel?", "sub": "Get an editor that <span class=\"hl\">reads every page</span>." },
+    { "type": "chat", "dur": 9, "agentName": "Your assistant + literary-critic",
+      "user": "Where does the middle of my book drag?",
+      "agent": "Start in chapter 4. One paragraph runs far longer than the rest:",
+      "result": "build/answer.html", "resultW": 640, "resultH": 215,
+      "caption": "Chapter, page, and the <b>first and last words</b> of the paragraph." },
+    { "type": "split", "dur": 7, "title": "Your manuscript becomes an index.",
+      "file": "novel.txt", "code": "build/manuscript.txt", "lang": "md", "codeW": 520, "fontSize": 18,
+      "cmd": "lc anchor --workspace jekyll", "result": "build/toc.html",
+      "caption": "Chapters, scenes, <b>stable anchors</b> for every paragraph." },
+    { "type": "split", "dur": 8, "title": "Scripts measure. Nothing is guessed.",
+      "file": "terminal", "code": "build/measured.txt", "lang": "sh", "codeW": 520, "fontSize": 17,
+      "result": "build/chart.html", "caption": "Chapter 10 is almost <b>three times</b> the book's average." },
+    { "type": "gallery", "dur": 7, "title": "A checklist points at places to look.", "cols": 2, "ratio": 0.5, "every": 0.5,
+      "items": ["build/finding1.html", "build/finding2.html", "build/finding3.html", "build/finding4.html"],
+      "caption": "It says where. <b>You</b> decide whether it is a flaw." },
+    { "type": "split", "dur": 7, "title": "Draft 2 arrives. See what changed.",
+      "file": "terminal", "code": "build/diff.txt", "lang": "sh", "codeW": 470, "fontSize": 16,
+      "result": "build/diff.html", "caption": "Every paragraph is followed from one draft to the next." },
+    { "type": "outro", "dur": 5, "text": "The tool diagnoses.<br><span class=\"hl\">The writer writes.</span>",
+      "sub": "It never touches your manuscript without your approval.",
+      "cmd": "I want to use literary-critic for my novel", "url": "github.com/nuncaeslupus/literary-critic" }
+  ]
+}

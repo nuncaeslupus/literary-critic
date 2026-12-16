@@ -38,3 +38,7 @@ tmp/
 workspace/
 workspaces/
 .litcritic-guard-terms
+
+demo/demo.gif
+demo/demo.mp4
+demo/build/

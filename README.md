@@ -49,6 +49,8 @@ from the [latest release](https://github.com/nuncaeslupus/literary-critic/releas
 drag it onto the app's window (Settings → Extensions), press Install and choose
 your novels' folder.
 
+<p align="center"><img src="https://raw.githubusercontent.com/nuncaeslupus/literary-critic/demo/demo.gif" alt="Promo video: ask your assistant where the middle drags and get chapter, page and the paragraph's first and last words; the manuscript becomes an index, scripts measure it, a checklist points at places to look, and draft 2 is compared with draft 1. The tool diagnoses, the writer writes." width="820"></p>
+
 ## Example
 
 The CLI on a public-domain text from `corpus/` (the Python version in `pyproject.toml`, [uv](https://docs.astral.sh/uv/)):
