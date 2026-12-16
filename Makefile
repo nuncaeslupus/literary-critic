@@ -27,7 +27,18 @@ ci: lint typecheck test
 hero:  ## redraw the README banner, docs/hero.svg and docs/hero.png (needs Chromium + Pillow)
 	uv run --with pillow python tools/hero.py
 
-demo:  ## record the README demo GIF, demo/demo.gif (needs vhs, ttyd, ffmpeg)
+demo:  ## render the README promo video, demo/demo.gif + demo/demo.mp4 (needs node, playwright, ffmpeg)
 	uv sync --quiet
-	PATH="$(CURDIR)/.venv/bin:$$PATH" vhs demo/demo.tape
-	rm -rf /tmp/lc-demo
+	rm -rf demo/build /tmp/lc-demo /tmp/lc-demo-synth && mkdir -p demo/build /tmp/lc-demo-synth
+	export PATH="$(CURDIR)/.venv/bin:$$PATH" LITCRITIC_HOME=/tmp/lc-demo; \
+	lc synth --seed 3 --rate 0.12 --out /tmp/lc-demo-synth corpus/jekyll-hyde/text.txt >/dev/null; \
+	lc init jekyll --title "Strange Case of Dr Jekyll and Mr Hyde" --language en --author "R. L. Stevenson" >/dev/null; \
+	lc ingest --workspace $$LITCRITIC_HOME/jekyll corpus/jekyll-hyde/text.txt >/dev/null; \
+	lc anchor --workspace $$LITCRITIC_HOME/jekyll >/dev/null; \
+	lc metrics --workspace $$LITCRITIC_HOME/jekyll >/dev/null; \
+	lc ingest --workspace $$LITCRITIC_HOME/jekyll /tmp/lc-demo-synth/draft.txt >/dev/null; \
+	lc anchor --workspace $$LITCRITIC_HOME/jekyll >/dev/null; \
+	lc diff --workspace $$LITCRITIC_HOME/jekyll v001 v002 >/dev/null; \
+	python3 demo/prep.py $$LITCRITIC_HOME/jekyll demo/build
+	node demo/promo.cjs demo/storyboard.json --out demo/demo --gif-width 800
+	rm -rf /tmp/lc-demo /tmp/lc-demo-synth
