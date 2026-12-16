@@ -38,3 +38,5 @@ tmp/
 workspace/
 workspaces/
 .litcritic-guard-terms
+
+demo/demo.gif

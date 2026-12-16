@@ -49,6 +49,8 @@ from the [latest release](https://github.com/nuncaeslupus/literary-critic/releas
 drag it onto the app's window (Settings → Extensions), press Install and choose
 your novels' folder.
 
+<p align="center"><img src="https://raw.githubusercontent.com/nuncaeslupus/literary-critic/demo/demo.gif" alt="lc turning a public-domain novel into anchored chapters, listing its contents, finding every mention of a character and measuring the draft, all offline" width="820"></p>
+
 ## Example
 
 The CLI on a public-domain text from `corpus/` (the Python version in `pyproject.toml`, [uv](https://docs.astral.sh/uv/)):

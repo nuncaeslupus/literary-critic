@@ -1,4 +1,4 @@
-.PHONY: install lint format typecheck test guard ci hero
+.PHONY: install lint format typecheck test guard ci hero demo
 
 install:
 	uv sync
@@ -26,3 +26,8 @@ ci: lint typecheck test
 
 hero:  ## redraw the README banner, docs/hero.svg and docs/hero.png (needs Chromium + Pillow)
 	uv run --with pillow python tools/hero.py
+
+demo:  ## record the README demo GIF, demo/demo.gif (needs vhs, ttyd, ffmpeg)
+	uv sync --quiet
+	PATH="$(CURDIR)/.venv/bin:$$PATH" vhs demo/demo.tape
+	rm -rf /tmp/lc-demo
