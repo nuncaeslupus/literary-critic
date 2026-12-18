@@ -45,8 +45,6 @@ select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "S"]
 # Typography (dashes, curly quotes, guillemets) is the subject matter here.
 "src/litcritic/{metrics,prepass,textstats,structure,view}.py" = ["RUF001"]
 "tests/*.py" = ["RUF001"]
-# The promo page builder: long inline-HTML lines, calls lc on PATH, typographic quotes.
-"demo/prep.py" = ["E501", "S603", "S607", "RUF001"]
 
 [tool.mypy]
 strict = true
