@@ -18,6 +18,8 @@
 
 **Lets an LLM read a full novel manuscript the way a professional editor would, across many chat sessions and drafts.**
 
+<p align="center"><img src="https://raw.githubusercontent.com/nuncaeslupus/literary-critic/demo/demo.gif" alt="Promo video: ask your assistant where the middle drags and get chapter, page and the paragraph's first and last words; the manuscript becomes an index, scripts measure it, a checklist points at places to look, and draft 2 is compared with draft 1. The tool diagnoses, the writer writes." width="820"></p>
+
 A whole novel does not fit in a useful context window, and a chat forgets what
 it read last week. literary-critic indexes the manuscript into stable anchors and
 a knowledge base (the Codex), runs a catalogue of editorial checks with evidence
@@ -48,8 +50,6 @@ In the Claude desktop app (Windows): download `literary-critic-<version>.mcpb`
 from the [latest release](https://github.com/nuncaeslupus/literary-critic/releases/latest),
 drag it onto the app's window (Settings → Extensions), press Install and choose
 your novels' folder.
-
-<p align="center"><img src="https://raw.githubusercontent.com/nuncaeslupus/literary-critic/demo/demo.gif" alt="Promo video: ask your assistant where the middle drags and get chapter, page and the paragraph's first and last words; the manuscript becomes an index, scripts measure it, a checklist points at places to look, and draft 2 is compared with draft 1. The tool diagnoses, the writer writes." width="820"></p>
 
 ## Example
 
