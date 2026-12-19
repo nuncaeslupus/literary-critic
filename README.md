@@ -18,22 +18,14 @@
 
 **Lets an LLM read a full novel manuscript the way a professional editor would, across many chat sessions and drafts.**
 
+<p align="center"><img src="https://raw.githubusercontent.com/nuncaeslupus/literary-critic/demo/demo.gif" alt="Promo video: ask your assistant where the middle drags and get chapter, page and the paragraph's first and last words; the manuscript becomes an index, scripts measure it, a checklist points at places to look, and draft 2 is compared with draft 1. The tool diagnoses, the writer writes." width="820"></p>
+
 A whole novel does not fit in a useful context window, and a chat forgets what
 it read last week. literary-critic indexes the manuscript into stable anchors and
 a knowledge base (the Codex), runs a catalogue of editorial checks with evidence
 tied to the text, and turns the findings into prioritised revision rounds. The
 writer writes: the tool diagnoses and explains, and changes the manuscript only
 with the writer's approval for each change.
-
-## Why this, not X
-
-| If you want | Pick | Why |
-|---|---|---|
-| An editor-style read of a whole novel that survives many sessions and drafts, with advice tied to quoted passages | **literary-critic** | Stable paragraph anchors, a Codex kept between chats, `lc diff` between drafts, and scripts for everything deterministic. Needs a chat assistant with code execution or the desktop extension. |
-| A quick opinion on one chapter | Pasting it into a general chat assistant | Nothing to install. Without an index, long books and later drafts depend on what still fits in the chat. |
-| Grammar, style and readability checks as you type | A writing-assistant app such as ProWritingAid or Grammarly | Built for sentence-level polish inside the editor; literary-critic works at book level (structure, characters, continuity) and by default does not write prose. |
-| Planning and organising a novel while drafting | A writing tool such as Scrivener or Plottr | Made for writing and outlining; literary-critic reads a finished draft and does not replace them. |
-| AI help that drafts prose for you | An AI writing tool such as Novelcrafter | literary-critic keeps the writer writing: it diagnoses and explains, and proposes wording only if you turn it on. |
 
 ## Quick start
 
@@ -48,8 +40,6 @@ In the Claude desktop app (Windows): download `literary-critic-<version>.mcpb`
 from the [latest release](https://github.com/nuncaeslupus/literary-critic/releases/latest),
 drag it onto the app's window (Settings → Extensions), press Install and choose
 your novels' folder.
-
-<p align="center"><img src="https://raw.githubusercontent.com/nuncaeslupus/literary-critic/demo/demo.gif" alt="Promo video: ask your assistant where the middle drags and get chapter, page and the paragraph's first and last words; the manuscript becomes an index, scripts measure it, a checklist points at places to look, and draft 2 is compared with draft 1. The tool diagnoses, the writer writes." width="820"></p>
 
 ## Example
 
@@ -159,6 +149,16 @@ Documents are read and written through
 document work (paragraph addresses, diff, locating, edits with a backup,
 comments, undo). literary-critic owns the literary side. See
 [`docs/architecture.md`](docs/architecture.md).
+
+## Why this, not X
+
+| If you want | Pick | Why |
+|---|---|---|
+| An editor-style read of a whole novel that survives many sessions and drafts, with advice tied to quoted passages | **literary-critic** | Stable paragraph anchors, a Codex kept between chats, `lc diff` between drafts, and scripts for everything deterministic. Needs a chat assistant with code execution or the desktop extension. |
+| A quick opinion on one chapter | Pasting it into a general chat assistant | Nothing to install. Without an index, long books and later drafts depend on what still fits in the chat. |
+| Grammar, style and readability checks as you type | A writing-assistant app such as ProWritingAid or Grammarly | Built for sentence-level polish inside the editor; literary-critic works at book level (structure, characters, continuity) and by default does not write prose. |
+| Planning and organising a novel while drafting | A writing tool such as Scrivener or Plottr | Made for writing and outlining; literary-critic reads a finished draft and does not replace them. |
+| AI help that drafts prose for you | An AI writing tool such as Novelcrafter | literary-critic keeps the writer writing: it diagnoses and explains, and proposes wording only if you turn it on. |
 
 ## Configuration
 
