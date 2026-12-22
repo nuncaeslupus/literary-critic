@@ -18,7 +18,7 @@
 
 **Lets an LLM read a full novel manuscript the way a professional editor would, across many chat sessions and drafts.**
 
-<p align="center"><img src="https://raw.githubusercontent.com/nuncaeslupus/literary-critic/demo/demo.gif" alt="Promo video: ask your assistant where the middle drags and get chapter, page and the paragraph's first and last words; the manuscript becomes an index, scripts measure it, a checklist points at places to look, and draft 2 is compared with draft 1. The tool diagnoses, the writer writes." width="820"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/nuncaeslupus/literary-critic/demo/demo.gif" alt="Promo video: a chat has forgotten chapter 2; literary-critic keeps what it read in the Codex, finds that Mara's green eyes turn brown in chapter 9, quotes both passages, and applies the fix only after the writer clicks Accept" width="820"></p>
 
 A whole novel does not fit in a useful context window, and a chat forgets what
 it read last week. literary-critic indexes the manuscript into stable anchors and
