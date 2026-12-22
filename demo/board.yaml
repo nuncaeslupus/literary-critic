@@ -1,37 +1,47 @@
+# README promo: one eye colour, from the chapter that set it to the change the writer accepts.
 version: 1
-title: literary-critic in 30 seconds
+title: "literary-critic: your whole novel, read the way an editor would"
 description: >-
-  literary-critic: a manuscript's paragraphs get stable anchors, the Codex carries what was
-  read across chat sessions, a continuity finding quotes "her green eyes" in chapter 2
-  against "her brown eyes" in chapter 9, and a revision round applies a change only after
-  the writer clicks Accept.
+  A chat has forgotten chapter 2. literary-critic keeps what it read in the Codex, finds that
+  Mara's green eyes turn brown in chapter 9, quotes both passages, and changes the text only
+  after the writer clicks Accept.
 preset: readme-gif
 theme: theme.yaml
 defaults: { transition: fade, pace: hold, bg: { type: solid, colors: [bg] } }
 scenes:
-  # 1. What it is.
-  - dur: 4.5
-    title: { text: literary-critic, sub: "Lets an LLM read a full novel manuscript like a professional editor" }
-  # 2. Paragraph on the left, its stable anchor on the same row on the right.
-  - dur: 4.5
+  # Why: what it is for.
+  - id: why
+    dur: 4.6
     canvas:
       elements:
-        - { id: ms, type: frame-window, skin: macos-light, title: novel.docx, at: [30, 60, 500, 330] }
-        - { id: p1, type: text, size: 20, color: "#1f1c18", text: "The mill had stood empty since the flood.", at: [56, 125, 450, 70] }
-        - { id: p2, type: text, size: 20, color: "#1f1c18", text: "Mara turned; her green eyes caught the lamp.", at: [56, 225, 450, 70] }
-        - { id: p3, type: text, size: 20, color: "#1f1c18", text: "Nobody spoke of Ortega's debt.", at: [56, 325, 450, 70] }
-        - { id: a1, type: text, font: code, size: 24, color: "#8b2c3a", text: "c02.s1.p13", at: [575, 125, 200, 30] }
-        - { id: a2, type: text, font: code, size: 24, color: "#8b2c3a", text: "c02.s1.p14", at: [575, 225, 200, 30] }
-        - { id: a3, type: text, font: code, size: 24, color: "#8b2c3a", text: "c02.s1.p15", at: [575, 325, 200, 30] }
+        - { id: logo, type: image, src: logo.svg, at: [210, 62, 52, 52] }
+        - { id: name, type: text, text: literary-critic, font: heading, size: 36, weight: 800, at: [274, 62, 375, 52] }
+        - { id: big, type: text, text: "Your whole novel,\nread like an editor would", font: heading, size: 46, weight: 800, align: center, at: [30, 150, 740, 119] }
+        - { id: sub, type: text, text: "It remembers every chapter, from one chat to the next.\nYou decide every change.", size: 23, weight: 500, align: center, color: "#5f574c", at: [50, 299, 700, 72] }
       timeline:
-        - { at: 0.5, target: a1, action: typewriter, dur: 0.5 }
-        - { at: 1.6, target: a2, action: typewriter, dur: 0.5 }
-        - { at: 2.7, target: a3, action: typewriter, dur: 0.5 }
+        - { at: 0.1, target: logo, action: pop-in, dur: 0.4 }
+        - { at: 0.3, target: name, action: fade-in, dur: 0.4 }
+        - { at: 0.7, target: big, action: slide-in, from: bottom, by: 40, dur: 0.5 }
+        - { at: 1.3, target: sub, action: fade-in, dur: 0.5 }
+  # The problem: a chat cannot hold a whole novel.
+  - id: problem
+    dur: 4.8
+    canvas:
+      elements:
+        - { id: head, type: text, text: "A chat forgets chapter 2", font: heading, size: 36, weight: 800, align: center, at: [0, 30, 800, 50] }
+        - { id: win, type: frame-window, skin: macos-light, title: Any chat, at: [120, 104, 560, 280] }
+        - { id: q, type: bubble, in: win, from: user, text: "What colour are Mara's eyes?", at: [170, 24, 366, 48] }
+        - { id: a, type: agent-message, in: win, name: Assistant, text: "I can't see chapter 2 any more. Could you paste it again?", at: [24, 104, 500, 100] }
+      timeline:
+        - { at: 0.1, target: head, action: fade-in, dur: 0.4 }
+        - { at: 0.6, target: q, action: pop-in, dur: 0.4 }
+        - { at: 1.5, target: a, action: fade-in, dur: 0.4 }
+    overlays: [{ type: footnote, text: "Illustration" }]
   # 3. The Codex carries what was read from one session to the next.
   - dur: 5
     canvas:
       elements:
-        - { id: head, type: text, text: "The Codex carries over", font: heading, size: 34, weight: 700, align: center, at: [0, 46, 800, 46] }
+        - { id: head, type: text, text: "The Codex remembers it", font: heading, size: 34, weight: 700, align: center, at: [0, 46, 800, 46] }
         - { id: s1, type: frame-window, skin: macos-light, title: Session 1, at: [40, 125, 220, 80] }
         - { id: s1t, type: text, size: 18, align: center, color: "#1f1c18", text: "Chapters 1–4", at: [40, 165, 220, 24] }
         - { id: g1, type: group, items: [s1, s1t] }
@@ -63,10 +73,10 @@ scenes:
         - { at: +0.1, target: e3, action: draw, dur: 0.4 }
         - { at: +0, target: f3, action: fade-in, dur: 0.3 }
   # 4. A continuity finding with both passages quoted.
-  - dur: 6.5
+  - dur: 6
     canvas:
       elements:
-        - { id: win, type: frame-window, skin: macos-light, title: "Finding · continuity", at: [40, 30, 720, 390] }
+        - { id: win, type: frame-window, skin: macos-light, title: "literary-critic finds a contradiction", at: [40, 30, 720, 390] }
         - { id: l1, type: text, font: code, size: 18, color: "#8b2c3a", text: "Chapter 2 · c02.s1.p14", at: [80, 100, 640, 24] }
         - { id: q1, type: text, size: 26, color: "#1f1c18", text: "“Mara turned; her green eyes caught the lamp.”", at: [80, 132, 640, 34] }
         - { id: l2, type: text, font: code, size: 18, color: "#8b2c3a", text: "Chapter 9 · c09.s3.p41", at: [80, 210, 640, 24] }
@@ -83,10 +93,10 @@ scenes:
         - { at: 3.3, target: h2, action: fade-in, dur: 0.4 }
         - { at: 4.1, target: flag, action: pop-in, dur: 0.5 }
   # 5. A prioritised revision round; the change lands only when the writer accepts it.
-  - dur: 6
+  - dur: 5.6
     canvas:
       elements:
-        - { id: win, type: frame-window, skin: macos-light, title: "Revision round 1", at: [40, 30, 720, 390] }
+        - { id: win, type: frame-window, skin: macos-light, title: "Revision round 1 · the writer decides", at: [40, 30, 720, 390] }
         - { id: r1, type: text, size: 20, color: "#756d60", text: "1  Structure · the middle drags in c06–c08", at: [80, 95, 640, 26] }
         - { id: r2, type: text, size: 20, color: "#756d60", text: "2  Scene · c11 enters late, after the argument", at: [80, 140, 640, 26] }
         - { id: r3, type: text, size: 20, weight: 700, color: "#1f1c18", text: "3  Line · c09.s3.p41: eye colour", at: [80, 185, 640, 26] }
@@ -105,7 +115,7 @@ scenes:
         - { at: +0.1, target: pv, action: set, text: "…in her green eyes" }
         - { at: +0, target: st, action: set, text: "✓ Applied" }
         - { at: +0, target: st, action: animate, to: { color: "#3f7a4f" }, dur: 0.3 }
-  - dur: 3.5
+  - dur: 3.9
     outro:
       text: literary-critic
       sub: "In Claude Code, or as a desktop extension"
