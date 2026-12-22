@@ -48,7 +48,7 @@ scenes:
     overlays: [{ type: footnote, text: "Illustration" }]
 
   # 3. The Codex carries what was read from one session to the next.
-  - dur: 8.5
+  - dur: 6.4
     canvas:
       size: [800, 450]
       elements:
