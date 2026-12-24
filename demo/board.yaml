@@ -94,17 +94,17 @@ scenes:
         - { id: q1, type: text, size: 26, color: "#1f1c18", text: "“Mara turned; her green eyes caught the lamp.”", at: [80, 132, 640, 34] }
         - { id: l2, type: text, font: code, size: 18, color: "#8b2c3a", text: "Chapter 9 · c09.s3.p41", at: [80, 210, 640, 24] }
         - { id: q2, type: text, size: 26, color: "#1f1c18", text: "“…and he saw it in her brown eyes.”", at: [80, 242, 640, 34] }
-        - { id: h1, type: highlight, kind: marker, color: "#ecc3c0", target: [306, 132, 70, 34] }
-        - { id: h2, type: highlight, kind: marker, color: "#ecc3c0", target: [358, 242, 79, 34] }
+        - { id: h1, type: shape, kind: ellipse, hand: true, fill: none, stroke: "#c0392b", stroke-width: 4, at: [302, 126, 78, 46] }
+        - { id: h2, type: shape, kind: ellipse, hand: true, fill: none, stroke: "#c0392b", stroke-width: 4, at: [354, 236, 87, 46] }
         - { id: flag, type: text, size: 26, weight: 700, color: "#c0392b", align: center, text: "⚠ Contradiction: eye colour", at: [40, 330, 720, 34] }
       timeline:
         - { at: 0.3, target: l1, action: fade-in, dur: 0.3 }
         - { at: +0, target: q1, action: fade-in, dur: 0.4 }
         - { at: 1.5, target: l2, action: fade-in, dur: 0.3 }
         - { at: +0, target: q2, action: fade-in, dur: 0.4 }
-        - { at: 2.8, target: h1, action: fade-in, dur: 0.4 }
-        - { at: 3.3, target: h2, action: fade-in, dur: 0.4 }
-        - { at: 4.1, target: flag, action: pop-in, dur: 0.5 }
+        - { at: 2.8, target: h1, action: draw, dur: 0.6 }
+        - { at: 3.5, target: h2, action: draw, dur: 0.6 }
+        - { at: 4.3, target: flag, action: pop-in, dur: 0.5 }
 
   # 5. A prioritised revision round; the change lands only when the writer accepts it.
   - dur: 5.6
@@ -133,21 +133,31 @@ scenes:
 
   # How to get it.
   - id: try
-    dur: 5
+    dur: 7.8
     pace: hold
     canvas:
       size: [800, 450]
       elements:
-        - { id: logo, type: image, src: logo.svg, at: [161, 84, 80, 80] }
-        - { id: name, type: html, src: { html: '<div style="font:800 60px/80px Inter,sans-serif;letter-spacing:-1.2px;color:#1f1c18;white-space:nowrap">literary-<span style="color:#8b2c3a">critic</span></div>' }, at: [259, 84, 392, 80] }
-        - { id: sub, type: text, text: "In Claude Code, or as a desktop extension", size: 20, align: center, at: [30, 184, 740, 30] }
-        - { id: pill, type: shape, kind: rect, radius: 27, fill: panel, at: [47, 230, 706, 54] }
-        - { id: cmd, type: text, font: code, size: 19, text: "git clone https://github.com/nuncaeslupus/literary-critic", align: center, at: [47, 244, 706, 27] }
-        - { id: url, type: text, text: github.com/nuncaeslupus/literary-critic, size: 20, align: center, at: [50, 310, 700, 30] }
+        - { id: logo, type: image, src: logo.svg, at: [161, 28, 80, 80] }
+        - { id: name, type: html, src: { html: '<div style="font:800 60px/80px Inter,sans-serif;letter-spacing:-1.2px;color:#1f1c18;white-space:nowrap">literary-<span style="color:#8b2c3a">critic</span></div>' }, at: [259, 28, 392, 80] }
+        - { id: pill, type: shape, kind: rect, radius: 27, fill: panel, at: [47, 134, 706, 54] }
+        - { id: cmd, type: text, font: code, size: 19, text: "git clone https://github.com/nuncaeslupus/literary-critic", align: center, at: [47, 148, 706, 27] }
+        - { id: url, type: text, text: github.com/nuncaeslupus/literary-critic, size: 20, align: center, at: [50, 370, 700, 30] }
+        # Or let the agent do it.
+        - { id: or, type: text, text: "or", size: 22, weight: 600, align: center, at: [350, 202, 100, 32] }
+        - { id: box, type: shape, kind: rect, radius: 30, fill: "#ffffff", stroke: accent, stroke-width: 2, at: [90, 244, 620, 60] }
+        - { id: chat, type: text, text: "Let's use literary-critic for my novel", size: 23, weight: 600, color: "#1f1b2e", at: [118, 258, 530, 32] }
+        - { id: go, type: icon, name: send, color: "#3a4bd0", at: [660, 260, 28, 28] }
+        - { id: free, type: text, text: "Free and open source", size: 22, weight: 700, align: center, at: [50, 328, 700, 32] }
       timeline:
         - { at: 0.1, target: logo, action: fade-in, dur: 0.4 }
         - { at: 0.1, target: name, action: fade-in, dur: 0.4 }
-        - { at: 0.6, target: sub, action: fade-in, dur: 0.4 }
         - { at: 0.9, target: pill, action: fade-in, dur: 0.4 }
         - { at: 0.9, target: cmd, action: fade-in, dur: 0.4 }
-        - { at: 1.3, target: url, action: fade-in, dur: 0.4 }
+        - { at: 1.9, target: or, action: fade-in, dur: 0.3 }
+        - { at: 2.3, target: box, action: pop-in, dur: 0.4 }
+        - { at: 2.3, target: go, action: fade-in, dur: 0.4 }
+        - { at: 2.8, target: chat, action: typewriter, dur: 1.5 }
+        - { at: 4.4, target: go, action: pulse, dur: 0.5 }
+        - { at: 4.8, target: free, action: fade-in, dur: 0.4 }
+        - { at: 4.8, target: url, action: fade-in, dur: 0.4 }
