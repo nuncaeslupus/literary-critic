@@ -237,14 +237,19 @@ def make_verifier(target: Path, uv: str, run: Run = subprocess.run) -> Path:
     return python
 
 
-def verify(python: Path, path: Path, run: Run = subprocess.run) -> None:
-    """``path`` was signed by the release workflow on ``main``, or ``Unverified``."""
+def verify(python: Path, path: Path, run: Run = subprocess.run, identity: str = IDENTITY) -> None:
+    """``path`` was signed by the release workflow on ``main``, or ``Unverified``. Without
+    Sigstore's current keys there is no answer: ``ConnectionError``, tried again later."""
     cmd = [str(python), "-I", "-m", "sigstore", "verify", "identity",
-           "--bundle", f"{path}{BUNDLE}", "--cert-identity", IDENTITY,
+           "--bundle", f"{path}{BUNDLE}", "--cert-identity", identity,
            "--cert-oidc-issuer", ISSUER, str(path)]  # fmt: skip
     try:
         run(cmd, check=True, capture_output=True, timeout=VERIFY_TIMEOUT, **_quiet())
+    except subprocess.TimeoutExpired as exc:
+        raise ConnectionError(f"checking {path.name} took too long") from exc
     except (OSError, subprocess.SubprocessError) as exc:
+        if b"refresh TUF" in (getattr(exc, "stderr", None) or b""):
+            raise ConnectionError(f"could not reach Sigstore to check {path.name}") from exc
         raise Unverified(f"{path.name}: {_why(exc)}") from exc
 
 

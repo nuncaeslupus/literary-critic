@@ -9,6 +9,7 @@ builds the verifier, which proves on a pull request that it still installs.
 
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 import tempfile
@@ -28,8 +29,10 @@ def main(files: list[str]) -> int:
         if not files:
             return 0
         subprocess.run([*tool, "sign", *files], check=True)  # noqa: S603  argv list, no shell
+        # A tag pushed by hand signs as that tag: published, but never a self-update.
+        identity = f"{staging.IDENTITY.split('@')[0]}@{os.environ['GITHUB_REF']}"
         for name in files:
-            staging.verify(python, Path(name))
+            staging.verify(python, Path(name), identity=identity)
             print(f"signed {name}")
     return 0
 

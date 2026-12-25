@@ -66,7 +66,12 @@ class Release:
         if "sigstore" in cmd:
             assert kwargs["check"] and Path(cmd[-1]).is_file()
             if self.signature != "good":
-                raise subprocess.CalledProcessError(1, cmd, stderr=b"FAIL: not our workflow")
+                why = (
+                    b"Failed to refresh TUF metadata"
+                    if self.signature == "offline"
+                    else b"not ours"
+                )
+                raise subprocess.CalledProcessError(1, cmd, stderr=why)
         if cmd[1:] == ["-m", "litcritic", "mcp"]:
             assert kwargs["env"]["LC_AUTO_UPDATE"] == "false"
             tools = [{"name": "works"}] if self.healthy else []
@@ -140,7 +145,7 @@ def off_or_reinstall_leaves_the_notice(root: Path, monkeypatch: pytest.MonkeyPat
 def test_update_requires_verified_provenance(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     for release, why in (
         (Release(signature="missing"), "has no signature"),
-        (Release(signature="bad"), "not our workflow"),
+        (Release(signature="bad"), "not ours"),
         (Release(built="8.0.0"), "for another version"),  # signed, but an older release's
     ):
         assert staging.stage(NEW, force=True, fetch=release.fetch, run=release.run) == "unverified"
@@ -149,6 +154,10 @@ def test_update_requires_verified_provenance(root: Path, monkeypatch: pytest.Mon
         assert not (root / "downloads" / NEW).exists()
         assert not [n for n in release.fetched if n.endswith(".whl")]
         assert not [c for c in release.cmds if str(root / NEW) in c]  # nothing was built
+
+    offline = Release(signature="offline")  # no answer is not a wrong signature
+    assert staging.stage(NEW, force=True, fetch=offline.fetch, run=offline.run) == "failed"
+    assert "reach Sigstore" in staging.load(root)["errors"][NEW] and not (root / NEW).exists()
 
     good = Release()
     assert staging.stage(NEW, force=True, fetch=good.fetch, run=good.run) == "staged"
@@ -162,6 +171,30 @@ def test_update_requires_verified_provenance(root: Path, monkeypatch: pytest.Mon
     for value in ("", "false", "${user_config.auto_update}"):
         monkeypatch.setenv("LC_AUTO_UPDATE", value)
         assert not staging.enabled()
+
+
+@pytest.mark.parametrize("ref", ["refs/heads/main", "refs/tags/v9.0.0"])
+def test_release_signing_checks_what_it_signed(
+    ref: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    spec = importlib.util.spec_from_file_location("sign", ROOT / "scripts" / "sign_release.py")
+    assert spec and spec.loader
+    sign = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(sign)
+    cmds: list[list[str]] = []
+    monkeypatch.setattr(staging, "find_uv", lambda: "uv")
+    monkeypatch.setattr(staging, "make_verifier", lambda target, uv: Path("py"))
+    monkeypatch.setattr(sign.subprocess, "run", lambda cmd, **k: cmds.append(cmd))
+    checked: list[str] = []
+    monkeypatch.setattr(
+        staging, "verify", lambda python, path, identity: checked.append(f"{path} {identity}")
+    )
+    monkeypatch.setenv("GITHUB_REF", ref)
+    assert sign.main([]) == 0 and len(cmds) == 1 and not checked  # a pull request signs nothing
+    assert sign.main(["a", "b"]) == 0
+    assert cmds[-1][-3:] == ["sign", "a", "b"]
+    base = staging.IDENTITY.split("@")[0]
+    assert checked == [f"a {base}@{ref}", f"b {base}@{ref}"]
 
 
 def test_staging_failed_selftest_names_nothing_and_waits_a_day(root: Path) -> None:

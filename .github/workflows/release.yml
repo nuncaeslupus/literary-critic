@@ -1,6 +1,7 @@
 name: release
 # Merging a version bump to main releases it: the job tags vX.Y.Z and publishes the
-# Release. A vX.Y.Z tag pushed by hand releases too, once it matches pyproject.toml.
+# Release. A vX.Y.Z tag pushed by hand releases too, once it matches pyproject.toml, but
+# the updater takes only what main signed: writers install that release by hand.
 # A PR that changes the bundle or this workflow runs every step but the publishing.
 on:
   pull_request:
