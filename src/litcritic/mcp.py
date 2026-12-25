@@ -34,6 +34,7 @@ from litcritic import (
     dc,
     docx_cli,
     kit,
+    notes,
     overview,
     plan,
     rounds,
@@ -638,6 +639,17 @@ RUN_ALLOWED = (
     "checklist",
     "notes",
 )
+# `change` verbs the chat may run: approving and dismissing are the writer's click on the card.
+CHANGE_VERBS = ("propose", "cleanup", "status")
+# Arguments that name a file, and the folder a relative one is taken from (as the command
+# does; the rest would be read from wherever the server was started).
+PATH_ARGS: dict[str, Callable[[Workspace], Path]] = {
+    "document": lambda ws: ws.root.parent,
+    **dict.fromkeys(
+        ("text_file", "file", "profile", "root", "answers", "reference", "gold"),
+        lambda ws: ws.root,
+    ),
+}
 RUN_OUTPUT_CAP = 20000  # characters of output returned to the chat
 
 
@@ -695,6 +707,31 @@ def run_lc(grant: Any, work: str, argv: Any, stdin: str | None = None) -> dict[s
     return _run_argv(grant, ws, argv, stdin)
 
 
+def _confine_args(grant: Any, ws: Workspace, args: Any) -> None:
+    """Check the parsed arguments, whatever form they were written in, and pin every named
+    file to the path that was checked."""
+    if getattr(args, "home", None) is not None or getattr(args, "workspace", None) not in (
+        None,
+        str(ws.root),
+    ):
+        raise ToolError("not_allowed", detail="the workspace is set by the tool")
+    for key, value in vars(args).items():
+        if key == "workspace":
+            continue
+        if key in PATH_ARGS and value and value != "-":
+            in_notes = args.command == "notes"  # `notes` looks in the novel's folder
+            base = notes.folder(ws.root) if in_notes else PATH_ARGS[key](ws)
+            setattr(args, key, type(value)(grant.confine(value, base=base)))
+            continue
+        for item in value if isinstance(value, list) else [value]:
+            if isinstance(item, (str, Path)) and _path_like(str(item)):
+                grant.confine(item, base=ws.root)
+
+
+def _path_like(text: str) -> bool:
+    return "/" in text or "\\" in text or text.startswith("..")
+
+
 def _run_argv(
     grant: Any, ws: Workspace, argv: list[str], stdin: str | None = None
 ) -> dict[str, Any]:
@@ -702,8 +739,6 @@ def _run_argv(
     for a in argv[1:]:
         if a.split("=")[0] in ("--workspace", "--home"):
             raise ToolError("not_allowed", detail=f"{a} is set by the tool")
-        if "/" in a or "\\" in a or a.startswith(".."):
-            grant.confine(a, base=ws.root)
     try:
         try:
             args = _parse([*argv, "--workspace", str(ws.root)])
@@ -711,6 +746,9 @@ def _run_argv(
             args = _parse(argv)  # a subcommand without --workspace (`codex questions`)
     except _Help as usage:  # the chat asked how a command is used: tell it
         return {"exit": 0, "output": str(usage)[:RUN_OUTPUT_CAP]}
+    if args.command == "change" and args.verb not in CHANGE_VERBS:
+        raise ToolError("not_allowed", detail=WRITER_ONLY, allowed=list(CHANGE_VERBS))
+    _confine_args(grant, ws, args)
     out, err = io.StringIO(), io.StringIO()
     blocked: dict[str, Any] = {}
     try:
@@ -738,6 +776,14 @@ def _run_argv(
     return {**result, **blocked}
 
 
+WRITER_ONLY = (
+    "Only the writer's click approves or dismisses a change: show it with change_card. "
+    "Where its buttons cannot be shown, the writer types the change in the document."
+)
+ASK_CONSENT = (
+    "The writer was never asked whether approved changes may go into their file, so Approve "
+    "will not write yet. Ask now, and record the answer with setup edit_in_place."
+)
 INDEX_STEPS = ("plan", "status", "packet", "import", "cost")
 
 
@@ -871,6 +917,9 @@ def change_card(grant: Any, a: dict[str, Any]) -> dict[str, Any]:
         raise ToolError("error", message=str(exc), **winblock.advice(exc)) from None
     shown = [{"id": r["id"], "status": r["status"], "card": r["card"]} for r in rows]
     out = {**shown[0], "work": work, "changes": shown}
+    with contextlib.suppress(settings.SettingsError):  # an unreadable profile fails on Approve
+        if settings.load(ws.root)["edit_in_place"] is None:
+            out["consent_say"] = ASK_CONSENT
     if not_proposed:
         out["not_proposed"] = not_proposed
         out.update(_failed_places({"work": work, "edits": not_proposed}))

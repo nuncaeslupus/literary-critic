@@ -338,9 +338,9 @@ def test_cards_prompt_respects_prose_setting() -> None:
     rounds = _prompt("60-rounds.md")
     for text in (guide, chat):
         assert "change_card" in text
-        assert "Approve C1" in text and "Dismiss C1" in text
-        assert "yes or no" in text
         assert '"minor"' in text
+    assert "Approve C1" in guide and "Dismiss C1" in guide and "yes or no" in guide
+    assert "the writer types it" in " ".join(chat.split())
     assert "Approve" in guide and "Dismiss" in guide
     assert "prose_suggestions" in guide
     assert "minor" in rounds and "off" in rounds

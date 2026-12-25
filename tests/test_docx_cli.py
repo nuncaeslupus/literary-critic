@@ -63,6 +63,8 @@ def _workspace(tmp_path: Path, data: bytes, anchor: bool = False) -> tuple[Path,
     ws = folder / "literary-critic"
     ws.mkdir(parents=True)
     (ws / "work.toml").write_text('slug = "mynovel"\nlanguage = "es"\n', encoding="utf-8")
+    (ws / "analysis").mkdir()
+    (ws / "analysis" / "profile.toml").write_text("edit_in_place = true\n", encoding="utf-8")
     doc = folder / "MyNovel_v3.docx"
     doc.write_bytes(data)
     assert main(["ingest", str(doc), "--workspace", str(ws)]) == 0

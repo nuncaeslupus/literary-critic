@@ -81,7 +81,7 @@ front of you, and never write to the file before the writer approves:
   Approve and Dismiss, plus Approve all and Dismiss all. To the writer these
   are changes with buttons, never "cards". Only a click on
   the page approves; say nothing more until it is done, and read the plan if
-  no message arrives. Never write to the document another way (doc-control's
+  no message arrives. `run` refuses to approve or dismiss. Never write to the document another way (doc-control's
   tools, Word by computer use); the buttons open Word when it is closed.
 - **A cleanup (one mechanical fix in many places):** doubled spaces, three
   dots for an ellipsis, spaces before punctuation and the like are ONE change
@@ -101,6 +101,10 @@ front of you, and never write to the file before the writer approves:
   place (`80-live-word.md`).
 - **Text only:** "Replace «X» with «Y»? Answer yes or no." Their yes or no is
   the click.
+
+An approved change is written only once the writer has agreed to changes in
+their file (`edit_in_place`); never asked counts as not agreed, so ask before
+the first card and record the answer (`lc setup --edit-in-place yes` or `no`).
 
 The card carries your own wording only if `prose_suggestions` is `"minor"` or
 on (house rule 1); with it off, the writer types the new text themselves and

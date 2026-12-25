@@ -7,7 +7,7 @@ from typing import Any
 import pytest
 from test_docx_cli import _members, _plain, _texts, _workspace
 
-from litcritic import dc, docx_cli, ingest, plan, query
+from litcritic import dc, docx_cli, ingest, plan, query, settings
 from litcritic.cli import main
 
 P1 = "Era una tarde fria de otoño y nadie salía de casa."
@@ -28,7 +28,9 @@ def _profile(ws: Path, prose: str) -> None:
     f = ws / "analysis" / "profile.toml"
     f.parent.mkdir(parents=True, exist_ok=True)
     f.write_text(
-        f'prose_suggestions = {prose}\nai_notice_ack = "2026-01-01T00:00:00Z"\n', encoding="utf-8"
+        f'prose_suggestions = {prose}\nai_notice_ack = "2026-01-01T00:00:00Z"\n'
+        "edit_in_place = true\n",
+        encoding="utf-8",
     )
 
 
@@ -121,6 +123,32 @@ def test_change_propose_needs_the_quote_once_and_approve_can_stay_with_the_write
     assert code == 0 and out["typed_by"] == "writer"
     assert doc.read_bytes() == before
     assert docx_cli.AUTHOR  # the write path is shared with `lc docx edits`
+
+
+def test_unset_edit_in_place_is_not_consent(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    ws, doc = _novel(tmp_path)
+    (ws / "analysis" / "profile.toml").unlink()
+    before = doc.read_bytes()
+    _propose(capsys, ws, "fria", "fría", "--by", "writer")
+    code, out = _lc(capsys, "approve", "C1", "--workspace", str(ws))
+    assert code == 1 and out["reason"] == "consent"
+    assert doc.read_bytes() == before
+    settings.set_edit_in_place(ws, True)  # the writer agrees: the same change goes ahead
+    assert _lc(capsys, "approve", "C1", "--workspace", str(ws))[0] == 0
+    assert doc.read_bytes() != before
+
+
+def test_unset_edit_in_place_is_not_consent_to_a_cleanup(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    ws, doc = _workspace(tmp_path, _plain("Era  tarde.", P2))
+    (ws / "analysis" / "profile.toml").unlink()
+    before = doc.read_bytes()
+    _lc(capsys, "cleanup", "--recipe", "collapse-spaces", "--workspace", str(ws))
+    code, out = _lc(capsys, "approve", "C1", "--workspace", str(ws))
+    assert code == 1 and out["reason"] == "consent" and doc.read_bytes() == before
 
 
 def test_docx_undo_of_change_logs_change_undone(

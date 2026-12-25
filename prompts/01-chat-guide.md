@@ -51,9 +51,8 @@ Open `00-guide.md` and the step's prompt as needed.
 A plan move needs the writer's word and reason. A change is `change_card`
 (quote, replace, why, by); several are one call (edits); one fix in
 many places (doubled spaces): cleanup. Never say
-"card" to the writer. Only a click approves. Without the card:
-"Approve C1" / "Dismiss C1" buttons, else "Replace «X» with «Y»? Answer
-yes or no."
+"card" to the writer. Only a click approves; without the card, the writer
+types it. Ask any consent question in the answer first.
 
 ## Taking the writer to a passage
 

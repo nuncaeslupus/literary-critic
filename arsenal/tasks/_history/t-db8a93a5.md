@@ -3,6 +3,7 @@ id: t-db8a93a5
 title: "Check every path argument of the run tool against the granted folders"
 label: "run tool path checks"
 priority: 10
+status: merged
 tags: [SECURITY]
 touches: [src/litcritic/mcp.py]
 ---
