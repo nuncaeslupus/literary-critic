@@ -270,9 +270,17 @@ def test_run_takes_the_novels_files_by_name_and_any_words(
     server, ws = _change_work(tmp_path, monkeypatch, propose=False)
     shutil.copy(ws.parent / "MyNovel_v3.docx", ws.parent / "review.docx")
     monkeypatch.chdir(ws)
+    named = "--document=MyNovel_v3.docx"
     for command in (
-        ["change", "propose", "--quote=cold", "--replace=/bitter", "--why=~a/b", "--by=writer"]
-        + ["--document=MyNovel_v3.docx"],
+        [
+            "change",
+            "propose",
+            named,
+            "--quote=cold",
+            "--replace=/bitter",
+            "--why=~a/b",
+            "--by=writer",
+        ],
         ["notes", "review.docx"],
     ):
         res = _call_raw(server, "run", {"work": "mynovel", "command": command})

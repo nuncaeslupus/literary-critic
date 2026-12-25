@@ -652,7 +652,7 @@ PATH_ARGS: dict[str, Callable[[Workspace], Path]] = {
 }
 # Arguments that are words, never a place on disk: a slash in them means nothing.
 TEXT_ARGS = frozenset(
-    [
+    (
         "quote",
         "prefix",
         "suffix",
@@ -667,7 +667,7 @@ TEXT_ARGS = frozenset(
         "fields",
         "target",
         "targets",
-    ]
+    )
 )
 RUN_OUTPUT_CAP = 20000  # characters of output returned to the chat
 

@@ -52,7 +52,7 @@ A plan move needs the writer's word and reason. A change is `change_card`
 (quote, replace, why, by); several are one call (edits); one fix in
 many places (doubled spaces): cleanup. Never say
 "card" to the writer. Only a click approves; without the card, the writer
-types it. If the answer has `consent_say`, ask that first.
+types it. If consent_say is there, ask it first.
 
 ## Taking the writer to a passage
 
