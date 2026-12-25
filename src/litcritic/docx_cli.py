@@ -703,6 +703,8 @@ def _apply_live(
         word_live.write(batch)
     except dc.DocError as exc:
         reason, message = _why(exc, doc)
+        if exc.code == "LIVE_TIMEOUT":  # Word may still write it: not the same as a failed look
+            reason = "write_timeout"
         return refused(reason, message)
     entry = {
         "at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),

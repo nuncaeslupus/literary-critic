@@ -330,3 +330,25 @@ def test_docgen_clean_mode_is_a_valid_package_without_planted_defects() -> None:
     assert not any(t in xml for t in ("<w:del>", "instrText", "softHyphen", "footnoteReference"))
     draft = ingest.read(DOCX, clean)
     assert [p.text for p in draft.paragraphs] == [t for t, _ in paras]
+
+
+def _edited(words: int, last: str) -> bytes:
+    return docgen.docx([(f"First paragraph. {'word ' * words}", False), (last, False)])
+
+
+def test_an_edit_never_rewrites_an_ingested_version(tmp_path: Path) -> None:
+    ws, src = tmp_path / "ws", tmp_path / "novel.docx"
+    originals = []
+    for n, words in enumerate((20, 30), 1):
+        src.write_bytes(_edited(words, "Second."))
+        originals.append(src.read_bytes())
+        assert ingest.ingest(src, ws).version == f"v{n:03d}"
+    kept = ws / "manuscript" / ingest.AS_INGESTED
+    assert ingest.refresh(ws, src) and not kept.exists()  # nothing changed, nothing to keep
+    for text in ("Second, edited.", "Second, edited twice."):
+        src.write_bytes(_edited(30, text))
+        assert ingest.refresh(ws, src)
+        assert (kept / "v002.docx").read_bytes() == originals[1]
+        assert (ws / "manuscript" / "v002.docx").read_bytes() == src.read_bytes()
+    assert (ws / "manuscript" / "v001.docx").read_bytes() == originals[0]
+    assert ingest.ingest(src, ws).version == "v002"  # the kept copy is no draft of its own

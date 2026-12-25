@@ -264,7 +264,7 @@ _SAID = {
         "Word, then approve the fix again.",
         "cleanup_off": "Nothing was changed: you asked me not to change the file myself, and "
         "a fix of many places cannot be typed by hand one by one.",
-        "live_timeout": "Word did not answer. It may be showing a message: close it, and look at "
+        "write_timeout": "Word did not answer. It may be showing a message: close it, and look at "
         "that place, since the change may be there already. If it is not, approve it again.",
         "consent": "Nothing was changed: you have not said yet whether approved changes may go "
         "into your file. Answer that in the chat, then approve this again.",
@@ -285,7 +285,7 @@ _SAID = {
         "en Word y vuelve a aprobar la corrección.",
         "cleanup_off": "No se ha cambiado nada: me pediste no cambiar el archivo yo, y una "
         "corrección de muchos sitios no se puede escribir a mano uno por uno.",
-        "live_timeout": "Word no ha respondido. Puede que muestre un mensaje: ciérralo y mira ese "
+        "write_timeout": "Word no ha respondido. Puede que muestre un mensaje: ciérralo y mira ese "
         "sitio, porque el cambio puede estar ya hecho. Si no lo está, apruébalo otra vez.",
         "consent": "No se ha cambiado nada: aún no has dicho si los cambios aprobados pueden "
         "ir a tu archivo. Respóndelo en el chat y vuelve a aprobar este.",
@@ -657,8 +657,8 @@ def approve(
     payload, code = docx_cli.apply_edits(root, doc, [edit], why, word_only=word_only, pinned=pinned)
     if code != 0 and pinned and payload.get("reason") == "edit":
         payload = {**payload, "reason": "moved", "message": said(root, "moved")}
-    if payload.get("reason") == "live_timeout":
-        payload = {**payload, "message": said(root, "live_timeout")}
+    if payload.get("reason") == "write_timeout":
+        payload = {**payload, "message": said(root, "write_timeout")}
     if code != 0:
         plan.record(
             root,
@@ -761,6 +761,8 @@ def _approve_cleanup(
     sha = str((run["batch"].get("expect") or {}).get("sha256") or "")
     why = str(c.get("why") or c["recipe"])
     payload, code = docx_cli.apply_ops(root, doc, ops, cid, why, sha, live)
+    if payload.get("reason") == "write_timeout":
+        return refused("write_timeout", said(root, "write_timeout"))
     if code != 0:
         return refused(str(payload.get("reason") or "refused"), str(payload.get("message") or ""))
     data = {

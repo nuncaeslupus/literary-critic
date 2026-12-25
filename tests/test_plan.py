@@ -363,6 +363,10 @@ def test_torn_log_line_is_repairable(
         assert _run(root, capsys, "check")[1]["status"] == "differs"
         assert _run(root, capsys, "check", "--repair")[1]["status"] == "repaired"
         assert _log_bytes(root) == whole
+    # A last line that has its end was written whole: damage there is said, not dropped.
+    plan.log_path(root).write_bytes(whole + b'{"seq": 3, "ev\n')
+    with pytest.raises(plan.PlanError, match="--repair"):
+        plan.read_log(root)
     # Without a repair, the next move sets the torn line aside itself.
     plan.log_path(root).write_bytes(whole + last[:20])
     plan.transition(root, "start", "P2", "writer")

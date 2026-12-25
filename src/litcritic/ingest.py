@@ -27,6 +27,7 @@ from typing import Any
 from litcritic import dc, structure, workspace
 
 FORMATS = (".txt", ".md", ".docx", ".odt")
+AS_INGESTED = "as-ingested"  # under manuscript/: a draft's file before any approved change
 META_SCHEMA = 2  # 2: each paragraph carries its doc-control address ``at``
 
 
@@ -362,6 +363,16 @@ def _read_from(ws_root: Path, version: str) -> str:
         return ""
 
 
+def _replace_snapshot(snapshot: Path, data: bytes) -> None:
+    """The draft's working copy becomes ``data``. The file as the writer first gave it is
+    kept once, in ``manuscript/as-ingested/``, and never written again."""
+    first = snapshot.parent / AS_INGESTED / snapshot.name
+    if not first.exists() and snapshot.read_bytes() != data:
+        first.parent.mkdir(exist_ok=True)
+        workspace.write_atomic(first, snapshot.read_bytes())
+    workspace.write_atomic(snapshot, data)
+
+
 def ingest(path: Path, ws_root: Path) -> Result:
     """Snapshot ``path`` into the workspace and write ``text/vNNN.txt`` + meta."""
     data = path.read_bytes()
@@ -391,7 +402,7 @@ def ingest(path: Path, ws_root: Path) -> Result:
         # An older release kept the draft's text up with an approved change, not its
         # snapshot: this very file is that draft, not a new one.
         version = existing[-1].stem
-        workspace.write_atomic(existing[-1], data)
+        _replace_snapshot(existing[-1], data)
         text = ws_root / "text" / f"{version}.txt"
         return Result(version, True, len(draft.paragraphs), text, tuple(draft.notes))
     (ws_root / "manuscript").mkdir(parents=True, exist_ok=True)
@@ -442,7 +453,8 @@ def _write_text(ws_root: Path, version: str, source_name: str, digest: str, draf
 def refresh(ws_root: Path, doc: Path) -> bool:
     """Bring the latest ingested draft up to a change written into ``doc``: its paragraphs
     are patched in ``text/vNNN.txt``, ``vNNN.meta.json`` and the fingerprints of
-    ``index/vNNN/structure.json``, and its snapshot becomes this file,
+    ``index/vNNN/structure.json``, and its snapshot becomes this file (the one first
+    ingested stays in ``manuscript/as-ingested/``),
     so ``find``, ``show`` and the Codex read the novel as it is now, without a new version.
     Only when the paragraphs are the same in number (a change inside a paragraph); False, nothing
     touched, otherwise (ingest the file again)."""
@@ -477,7 +489,7 @@ def refresh(ws_root: Path, doc: Path) -> bool:
     )
     # The snapshot first and the meta last: stopped halfway, the next ingest of this file
     # finds the meta naming other bytes and finishes.
-    workspace.write_atomic(snapshot, data)
+    _replace_snapshot(snapshot, data)
     if struct is not None:
         for row, p in zip(struct["paragraphs"], draft.paragraphs, strict=True):
             row[1] = structure.fingerprint(p.text)

@@ -38,7 +38,8 @@ works grouped by any of them. `lc init <slug> --title … --language … [--auth
 `lc ingest <file> --workspace <slug|folder>` accepts `.txt`, `.md`, `.docx` and
 `.odt`. It copies the file to `manuscript/vNNN.<ext>` and writes `text/vNNN.txt`
 plus its meta file. An approved change written into the file updates that draft's
-snapshot and text together; the file before it is in doc-control's backup. doc-control reads every one of them itself. From an `.odt`
+snapshot and text together; the file as it was first ingested is kept untouched in
+`manuscript/as-ingested/`. doc-control reads every one of them itself. From an `.odt`
 it reads the body paragraphs, headings (as Heading 1-9), paragraph style
 names, centring, page breaks and the pages LibreOffice last laid out (its soft
 page breaks); notes, comments, drawings and tracked deletions are left out. A

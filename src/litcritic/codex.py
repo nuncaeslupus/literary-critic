@@ -463,6 +463,17 @@ class Codex:
 
     # -- reading --------------------------------------------------------------
 
+    def added_in(self, batch: str) -> set[str]:
+        """The items first added by a batch whose name starts with ``batch``."""
+        f = self.root / "changes.jsonl"
+        out = set()
+        for line in f.read_text(encoding="utf-8").split("\n") if f.is_file() else []:
+            with contextlib.suppress(ValueError, KeyError, TypeError, AttributeError):
+                row = json.loads(line)
+                if row["op"] == "add" and str(row["batch"]).startswith(batch):
+                    out.add(str(row["item"]))
+        return out
+
     def get(self, item_id: str) -> Item:
         try:
             return self.items[item_id]

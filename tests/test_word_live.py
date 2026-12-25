@@ -631,7 +631,7 @@ def test_a_write_word_does_not_answer_is_said_and_can_be_approved_again(
 ) -> None:
     refuse = dc.DocError("LIVE_TIMEOUT", "Word did not answer")
     _fake, code, out, _before, _doc = _approve_live(tmp_path, monkeypatch, capsys, refuse)
-    assert code == 1 and out["reason"] == "live_timeout"
+    assert code == 1 and out["reason"] == "write_timeout"
     assert "puede estar ya hecho" in out["message"]
     ws = tmp_path / "MyNovel" / "literary-critic"
     assert change.status(ws, "C1")["changes"][0]["status"] == "refused"

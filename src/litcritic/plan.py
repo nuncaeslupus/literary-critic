@@ -110,24 +110,22 @@ def _event(line: bytes) -> dict[str, Any] | None:
 
 def _scan(root: Path) -> tuple[list[dict[str, Any]], list[bytes], list[tuple[int, bytes]], bool]:
     """The log's events and their lines, its damaged lines (number, bytes), and whether the
-    only damage is the last line: a write a crash or a file sync cut short."""
+    only damage is a last line with no end: a write a crash or a file sync cut short."""
     f = log_path(root)
     rows = f.read_bytes().split(b"\n") if f.is_file() else []
     events: list[dict[str, Any]] = []
     good: list[bytes] = []
     damaged: list[tuple[int, bytes]] = []
-    last = 0
     for n, line in enumerate(rows, 1):
         if not line.strip():
             continue
-        last = n
         ev = _event(line)
         if ev is None:
             damaged.append((n, line))
         else:
             events.append(ev)
             good.append(line)
-    return events, good, damaged, [n for n, _ in damaged] == [last]
+    return events, good, damaged, [n for n, _ in damaged] == [len(rows)]
 
 
 def read_log(root: Path) -> list[dict[str, Any]]:

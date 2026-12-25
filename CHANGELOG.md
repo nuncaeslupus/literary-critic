@@ -21,6 +21,8 @@ Entries are summarised from the release history; each version is a
 - The index plan notices a changed pre-pass, and `prepass.json` is written whole.
 - Searches may start with a dash; `NaN` and `Inf` are text in question parameters; `setup` says what went wrong.
 
+### Changed
+- The file as first ingested is kept untouched in `manuscript/as-ingested/` when approved changes go into the draft.
 - Dev: ruff `S` (bandit) security rules, Hypothesis fuzz tests for the manuscript reader, and an https-only guard on staged-update downloads.
 
 ## [0.1.32] - 2026-12-01
