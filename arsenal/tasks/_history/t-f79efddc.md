@@ -3,6 +3,7 @@ id: t-f79efddc
 title: "Decide: enforce app-only tools in the server"
 label: "server-side app-only tools"
 priority: 10
+status: merged
 requires: [human:gate]
 tags: [RETHINK]
 touches: [src/litcritic/mcp.py]

@@ -77,6 +77,7 @@ let labels = {
   change: "Change", changes: "Changes", applying: "Applying the change in Word…",
   dismissing: "Dismissing…", finding: "Finding it in Word…", not_found: "Could not find that place in Word.",
 };
+const cardKey = "%CARD_KEY%";  // the server puts its key here: its buttons' tools ask for it
 const $ = id => document.getElementById(id);
 const send = message => window.parent.postMessage(message, "*");
 
@@ -214,7 +215,7 @@ function settle(row, status) {
 // A change's status now; null when the server cannot say (the card then stays as shown).
 // A host that never answers counts as "cannot say" after a few seconds.
 async function liveStatus(row) {
-  const call = request("tools/call", { name: "change_status", arguments: { work, change: row.id } });
+  const call = request("tools/call", { name: "change_status", arguments: { card_key: cardKey, work, change: row.id } });
   const late = new Promise(resolve => setTimeout(() => resolve(null), 4000));
   try {
     const res = await Promise.race([call, late]);
@@ -245,7 +246,7 @@ async function one(name, row, extra) {
   const busy = name === "change_dismiss" ? labels.dismissing : labels.applying;
   mark(row, busy || "…", "busy");
   try {
-    const res = await request("tools/call", { name, arguments: { work, change: row.id, ...extra } });
+    const res = await request("tools/call", { name, arguments: { card_key: cardKey, work, change: row.id, ...extra } });
     if (res.isError) {
       const why = failure(res);
       // Already settled (approved, dismissed or undone elsewhere): say so, not an error.
@@ -294,7 +295,7 @@ async function show(row) {
   row.go.disabled = true;
   result(labels.finding, "state busy");  // a jump can take seconds: say it is on its way
   try {
-    const res = await request("tools/call", { name: "change_go", arguments: { work, change: row.id } });
+    const res = await request("tools/call", { name: "change_go", arguments: { card_key: cardKey, work, change: row.id } });
     result(res.isError ? "✗ " + failure(res).text : "", res.isError ? "err" : "");
   } catch (e) {
     result("✗ " + ((e && e.message) || "error"), "err");

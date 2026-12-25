@@ -13,6 +13,10 @@ Entries are summarised from the release history; each version is a
 - The desktop extension's `run` tool checks every file argument, in every form, against the folders the writer granted.
 - Only the writer's click approves or dismisses a change, and approved changes go into the file only once a yes from the writer is recorded (`edit_in_place`).
 
+- An automatic update is installed only when the release is signed by this repository's release workflow.
+- The server itself refuses calls to the change card's own tools that do not come from a card.
+- *Update automatically* is off by default; turn it on in the extension's settings.
+
 ### Fixed
 - An approved change keeps the draft's snapshot and text in step: `lc docx-comments` works after it, and the file is not taken for a new draft.
 - The plan survives a half-written log line, `lc plan check --repair` sets damaged lines aside, and two servers never give two changes the same id.

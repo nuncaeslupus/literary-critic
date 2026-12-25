@@ -29,8 +29,8 @@
     "auto_update": {
       "type": "boolean",
       "title": "Update automatically",
-      "description": "Install new versions in the background; they start the next time you open the app.",
-      "default": true
+      "description": "Install new versions in the background, after checking that they are signed by the project; they start the next time you open the app. Off: the chat tells you when there is one.",
+      "default": false
     }
   },
   "compatibility": {"platforms": ["win32"], "runtimes": {"python": ">=3.11"}},

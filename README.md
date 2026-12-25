@@ -127,8 +127,10 @@ The folder arguments are the install grant: the server reads only novels under t
 | `change_approve`, `change_dismiss`, `change_go`, `change_status` | Used by the change card's buttons |
 
 The Word tools (`locate`, `places`, `select`, `change_go`) need Word on Windows.
-The extension updates itself in the background (*Update automatically*, on by
-default) and runs the new release at the next start of the app.
+The chat says when there is a new release. With *Update automatically* on (off by
+default) the extension installs it in the background, once it has checked that the
+release is signed by this repository's release workflow, and runs it at the next
+start of the app.
 
 ## How it works
 

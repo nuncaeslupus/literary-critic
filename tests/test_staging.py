@@ -6,6 +6,9 @@ import importlib.util
 import json
 import os
 import shutil
+import subprocess
+import urllib.error
+from email.message import Message
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
 from typing import Any
@@ -30,15 +33,29 @@ class Release:
     """Fake downloads and uv: ``uv venv`` makes the python, the python answers the
     self-test (or not)."""
 
-    def __init__(self, reinstall: bool = False, healthy: bool = True) -> None:
+    def __init__(
+        self,
+        reinstall: bool = False,
+        healthy: bool = True,
+        signature: str = "good",
+        built: str = NEW,
+    ) -> None:
         self.reinstall, self.healthy = reinstall, healthy
+        self.signature, self.built = signature, built  # good, bad or missing; its version
         self.fetched: list[str] = []
         self.cmds: list[list[str]] = []
 
     def fetch(self, url: str) -> bytes:
         self.fetched.append(url.rsplit("/", 1)[1])
         if url.endswith("release.json"):
-            return json.dumps({"version": NEW, "reinstall": self.reinstall}).encode()
+            return json.dumps(
+                {"version": NEW, "reinstall": True, "needs_bundle": self.reinstall}
+            ).encode()
+        if url.endswith(".sigstore.json") and self.signature == "missing":
+            raise urllib.error.HTTPError(url, 404, "Not Found", Message(), None)
+        if url.endswith(".txt"):
+            wheel = f"literary_critic-{self.built}-py3-none-any.whl"
+            return f"literary-critic @ ./{wheel} \\\n    --hash=sha256:00\n".encode()
         return b"payload"
 
     def run(self, cmd: list[str], **kwargs: Any) -> SimpleNamespace:
@@ -48,6 +65,15 @@ class Release:
             python.parent.mkdir(parents=True)
             python.write_text("")
             return SimpleNamespace(stdout="")
+        if "sigstore" in cmd:
+            assert kwargs["check"] and Path(cmd[-1]).is_file()
+            if self.signature != "good":
+                why = (
+                    b"Failed to refresh TUF metadata"
+                    if self.signature == "offline"
+                    else b"not ours"
+                )
+                raise subprocess.CalledProcessError(1, cmd, stderr=why)
         if cmd[1:] == ["-m", "litcritic", "mcp"]:
             assert kwargs["env"]["LC_AUTO_UPDATE"] == "false"
             tools = [{"name": "works"}] if self.healthy else []
@@ -79,8 +105,9 @@ def test_staging_ready_after_selftest_applied_next_start(
     release = Release()
     assert staging.stage(NEW, fetch=release.fetch, run=release.run) == "staged"
     assert release.fetched == ["release.json", f"requirements-{NEW}.txt",
+                               f"requirements-{NEW}.txt.sigstore.json",
                                f"literary_critic-{NEW}-py3-none-any.whl"]  # fmt: skip
-    assert "--require-hashes" in release.cmds[1]
+    assert "--require-hashes" in release.cmds[4]
     state = json.loads((root / "state.json").read_text())
     assert state["current"] == NEW and not (root / "downloads" / NEW).exists()
     assert staging.status() == {"applied": False, "restart_needed": True}
@@ -117,13 +144,69 @@ def off_or_reinstall_leaves_the_notice(root: Path, monkeypatch: pytest.MonkeyPat
     assert "current" not in staging.load(root) and not release.cmds
 
 
+def test_update_requires_verified_provenance(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    for release, why in (
+        (Release(signature="missing"), "has no signature"),
+        (Release(signature="bad"), "not ours"),
+        (Release(built="8.0.0"), "for another version"),  # signed, but an older release's
+    ):
+        assert staging.stage(NEW, force=True, fetch=release.fetch, run=release.run) == "unverified"
+        assert why in staging.load(root)["errors"][NEW]
+        assert "current" not in staging.load(root) and not (root / NEW).exists()
+        assert not (root / "downloads" / NEW).exists()
+        assert not [n for n in release.fetched if n.endswith(".whl")]
+        assert not [c for c in release.cmds if str(root / NEW) in c]  # nothing was built
+
+    offline = Release(signature="offline")  # no answer is not a wrong signature
+    assert staging.stage(NEW, force=True, fetch=offline.fetch, run=offline.run) == "failed"
+    assert "reach Sigstore" in staging.load(root)["errors"][NEW] and not (root / NEW).exists()
+    assert not (root / "downloads" / NEW).exists()
+
+    good = Release()
+    assert staging.stage(NEW, force=True, fetch=good.fetch, run=good.run) == "staged"
+    install, check = good.cmds[1], good.cmds[2]
+    assert {"--require-hashes", "--no-build", str(staging.VERIFIER)} <= set(install)
+    assert check[check.index("--cert-identity") + 1] == staging.IDENTITY
+    assert staging.IDENTITY.endswith("/release.yml@refs/heads/main")
+    assert check[1] == "-I"  # nothing beside the download can stand in for a module
+
+    # Opt-in: only a clear yes turns it on, an unexpanded placeholder does not.
+    for value in ("", "false", "${user_config.auto_update}"):
+        monkeypatch.setenv("LC_AUTO_UPDATE", value)
+        assert not staging.enabled()
+
+
+@pytest.mark.parametrize("ref", ["refs/heads/main", "refs/tags/v9.0.0"])
+def test_release_signing_checks_what_it_signed(
+    ref: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    spec = importlib.util.spec_from_file_location("sign", ROOT / "scripts" / "sign_release.py")
+    assert spec and spec.loader
+    sign = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(sign)
+    cmds: list[list[str]] = []
+    monkeypatch.setattr(staging, "find_uv", lambda: "uv")
+    monkeypatch.setattr(staging, "make_verifier", lambda target, uv: Path("py"))
+    monkeypatch.setattr(sign.subprocess, "run", lambda cmd, **k: cmds.append(cmd))
+    checked: list[str] = []
+    monkeypatch.setattr(
+        staging, "verify", lambda python, path, identity: checked.append(f"{path} {identity}")
+    )
+    monkeypatch.setenv("GITHUB_REF", ref)
+    assert sign.main([]) == 0 and len(cmds) == 1 and not checked  # a pull request signs nothing
+    assert sign.main(["a", "b"]) == 0
+    assert cmds[-1][-3:] == ["sign", "a", "b"]
+    base = staging.IDENTITY.split("@")[0]
+    assert checked == [f"a {base}@{ref}", f"b {base}@{ref}"]
+
+
 def test_staging_failed_selftest_names_nothing_and_waits_a_day(root: Path) -> None:
     broken = Release(healthy=False)
     assert staging.stage(NEW, fetch=broken.fetch, run=broken.run) == "failed"
     assert "current" not in staging.load(root) and not (root / NEW).exists()
     assert staging.load(root)["errors"][NEW] == "the self-test failed"  # why, for support
     assert staging.stage(NEW, fetch=broken.fetch, run=broken.run) == "failed"
-    assert len(broken.fetched) == 3  # retried the next day, not now
+    assert len(broken.fetched) == 4  # retried the next day, not now
 
     def offline(url: str) -> bytes:
         raise OSError("no route to host")

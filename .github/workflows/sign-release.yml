@@ -3,8 +3,8 @@ name: sign releases
 # Signs the assets of the latest releases with Sigstore (keyless, this
 # repository's GitHub OIDC identity) and attaches a <asset>.sigstore.json
 # bundle next to each one. Idempotent: a release whose assets are already
-# signed is skipped, so the schedule only catches what the release event missed
-# (releases created by another workflow's GITHUB_TOKEN do not fire it).
+# signed is skipped. release.yml signs its own assets before publishing, and the
+# self-update accepts only those signatures; this one catches any other release.
 on:
   release:
     types: [published]
