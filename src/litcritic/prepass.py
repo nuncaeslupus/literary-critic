@@ -31,7 +31,7 @@ from functools import cache
 from pathlib import Path
 from typing import Any
 
-from litcritic import structure, textstats
+from litcritic import structure, textstats, workspace
 
 DATA = Path(__file__).parent / "data"
 TOKEN = re.compile(r"[^\W\d_]+(?:['’][^\W\d_]+)*")
@@ -647,8 +647,7 @@ def run(ws_root: Path, version: str | None = None, budget: int | None = None) ->
 
 def write(ws_root: Path, doc: dict[str, Any]) -> Path:
     path = ws_root / "index" / "work" / "prepass.json"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(doc, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    workspace.write_atomic(path, json.dumps(doc, ensure_ascii=False, indent=1) + "\n")
     return path
 
 

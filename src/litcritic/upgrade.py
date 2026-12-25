@@ -44,7 +44,8 @@ from typing import Any
 
 from litcritic import diff, ingest, structure
 from litcritic import spans as spanlib
-from litcritic.codex import Codex, Item, _write_atomic
+from litcritic.codex import Codex, Item
+from litcritic.workspace import write_atomic
 
 BACKUP_DIR = "upgrade-backup"
 BACKUP_MANIFEST = "backup.json"
@@ -319,7 +320,7 @@ def _migrate_overrides(root: Path, old: _Old | None, report: Report) -> None:
     leftovers = {k: v for k, v in data.items() if k not in structure.LEGACY_KEYS}
     if leftovers:
         out["unknown"] = leftovers
-    _write_atomic(f, json.dumps(out, ensure_ascii=False, indent=1) + "\n")
+    write_atomic(f, json.dumps(out, ensure_ascii=False, indent=1) + "\n")
     report.migrated = len(migrated)
 
 
@@ -354,7 +355,7 @@ def _rekey_overrides(root: Path, before: list[str], after: list[str], report: Re
             o["nth"] = new["nth"]
         moved += 1
     if moved:
-        _write_atomic(f, json.dumps(data, ensure_ascii=False, indent=1) + "\n")
+        write_atomic(f, json.dumps(data, ensure_ascii=False, indent=1) + "\n")
     report.rekeyed = moved
 
 
@@ -457,7 +458,7 @@ def _requeue(cx: Codex, flagged: dict[str, str]) -> None:
         for it in sorted(cx.items.values(), key=lambda x: x.id)
         if it.status == "needs_reread"
     ]
-    _write_atomic(f, "".join(json.dumps(q, ensure_ascii=False) + "\n" for q in queue))
+    write_atomic(f, "".join(json.dumps(q, ensure_ascii=False) + "\n" for q in queue))
 
 
 # --- the run ----------------------------------------------------------------------------

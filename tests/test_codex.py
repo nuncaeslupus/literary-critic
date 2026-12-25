@@ -127,7 +127,7 @@ def test_codex_write_is_atomic(work: Path, monkeypatch: pytest.MonkeyPatch) -> N
     def boom(src: object, dst: object) -> None:
         raise OSError("disk full")
 
-    monkeypatch.setattr("litcritic.codex.os.replace", boom)
+    monkeypatch.setattr("litcritic.workspace.os.replace", boom)
     with pytest.raises(OSError):
         cx.add("entity", "Second.", {"kind": "character", "name": "B"})
     assert (work / "codex" / "items" / "entity.jsonl").read_text(encoding="utf-8") == before

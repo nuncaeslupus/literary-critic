@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import re
 import sys
 from pathlib import Path
@@ -51,9 +52,11 @@ def _value(raw: str) -> int | float | str:
     """A --param value: numbers bind as numbers, everything else as text."""
     for kind in (int, float):
         try:
-            return kind(raw)
+            value = kind(raw)
         except ValueError:
-            pass
+            continue
+        if math.isfinite(value):  # "Nan" and "Inf" are names, not numbers
+            return value
     return raw
 
 

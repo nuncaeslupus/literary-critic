@@ -39,7 +39,8 @@ from typing import Any
 
 from litcritic import prepass, query, structure, validate, view
 from litcritic import spans as spanlib
-from litcritic.codex import Codex, CodexError, Item, _write_atomic
+from litcritic.codex import Codex, CodexError, Item
+from litcritic.workspace import write_atomic
 
 PLAN_SCHEMA = 1
 ENTITY_CAP = 6000  # tokens per rendered entity packet
@@ -442,9 +443,7 @@ def _record_rejects(ws_root: Path, ans: dict[str, Any], draft: Draft, cx: Codex)
     if n:
         path = rejects_path(ws_root)
         path.parent.mkdir(parents=True, exist_ok=True)
-        _write_atomic(
-            path, json.dumps(rejects, ensure_ascii=False, indent=1, sort_keys=True) + "\n"
-        )
+        write_atomic(path, json.dumps(rejects, ensure_ascii=False, indent=1, sort_keys=True) + "\n")
     return n
 
 
@@ -614,7 +613,7 @@ def plan(ws_root: Path, changed: bool = False, version: str | None = None) -> di
         settle(packets[-1])
     doc["stats"] = plan_stats(doc, len(draft.scenes) if not changed else len(only or ()))
     path.parent.mkdir(parents=True, exist_ok=True)
-    _write_atomic(path, json.dumps(doc, ensure_ascii=False, indent=1) + "\n")
+    write_atomic(path, json.dumps(doc, ensure_ascii=False, indent=1) + "\n")
     return doc
 
 
@@ -812,6 +811,9 @@ def _render_entities(doc: dict[str, Any], p: dict[str, Any], draft: Draft, cx: C
     cands = draft.pre["candidates"]
     nsnip, side = _render_params(draft.pre)
     a, b = p["inputs"]["candidates"]
+    now = [c["name"] for c in cands[a:b]]
+    if p.get("names", now) != now:  # the range points at other names than when planned
+        raise PacketError("the pre-pass changed since the plan: run `lc index plan` again")
     ent = [x for x in doc["packets"] if x["kind"] == "entities" and "candidates" in x["inputs"]]
     k = next(i for i, x in enumerate(ent, 1) if x["id"] == p["id"])
     names = [i.fields.get("name", "") for i in _codex_entities(cx)]
@@ -1242,12 +1244,27 @@ def _scene_items(
     items: list[Item] = []
     taken: set[str] = set()
     unlinked = 0
+    where = {a: i for i, a in enumerate(draft.anchors)}
+
+    read = [i for i in cx.live("setup") if i.by == "llm" and i.spans]  # the writer's stay
+    # A lost passage has no place in this draft: its item is only taken up by its label.
+    lost = [i for i in read if i.spans[0].state == "lost"]
+
+    def planted_in(lo: int, hi: int) -> list[Item]:
+        """The setups and payoffs an earlier read of these paragraphs left."""
+        return [
+            i
+            for i in read
+            if i.spans[0].state != "lost" and lo <= where.get(i.spans[0].start.para, -1) <= hi
+        ]
 
     def new(type_name: str) -> str:
         item_id = cx.new_id(type_name, taken)
         taken.add(item_id)
         return item_id
 
+    kept: dict[str, list[dict[str, str]]] = {}  # setup id -> links from its earlier read
+    retired: set[str] = set()
     pending: list[tuple[Item, str, str]] = []  # payoff item, setup label or id, scene
     names: list[tuple[str, str]] = []
     for i, s in enumerate(ans["scenes"]):
@@ -1273,29 +1290,48 @@ def _scene_items(
             name = " ".join(raw_name.split())
             if name and name.casefold() not in known:
                 names.append((name, s["scene"]))
+        earlier = planted_in(lo, hi)
         for j, su in enumerate(s.get("setups", [])):
             spath = f"{path}.setups[{j}]"
             sspan = _anchor(text, su["quote"], lo, hi, f"{spath}.quote", scope)
             if "pays_off" in su and su["side"] != "payoff":
                 raise Refused(f"{spath}.pays_off", "only a payoff pays something off")
+            key = (su["side"], su["label"].casefold())
+            was = next(
+                (
+                    e
+                    for e in [*earlier, *lost]
+                    if (e.fields["side"], e.fields["label"].casefold()) == key
+                ),
+                None,
+            )
             it = Item(
-                id=new("setup"),
+                id=was.id if was else new("setup"),
                 type="setup",
                 text=f"{su['side']}: {su['label']}",
                 spans=[sspan],
-                fields={"label": su["label"], "side": su["side"]},
+                fields={**(was.fields if was else {}), "label": su["label"], "side": su["side"]},
             )
+            if was is not None:  # the same one read again: its links hold until asked anew
+                (earlier if was in earlier else lost).remove(was)
+                kept[it.id] = [dict(x) for x in was.links]
             items.append(it)
             if su["side"] == "setup":
                 setups[su["label"].casefold()] = it.id
                 planted[it.id] = s["scene"]
             else:  # linked by pays_off (a setup's label or id), else by its own label
                 pending.append((it, su.get("pays_off", su["label"]), s["scene"]))
+        for gone in earlier:  # no longer in the scene as it reads now
+            it = Item.from_json(gone.as_json())
+            it.status = "retired"
+            items.append(it)
+            retired.add(it.id)
     same_scene = 0
     for it, target, scene in pending:
         to = setups.get(target.casefold()) or (target if target in setup_ids else None)
-        if to is None:
-            unlinked += 1
+        if to is None or to in retired:
+            it.links = [x for x in kept.get(it.id, []) if x["to"] not in retired]
+            unlinked += not it.links
             continue
         it.links.append({"rel": "pays_off", "to": to})
         same_scene += planted.get(to) == scene
@@ -1442,7 +1478,7 @@ def output_tokens_per_scene(ans: dict[str, Any]) -> float:
 
 
 def _save_plan(ws_root: Path, doc: dict[str, Any]) -> None:
-    _write_atomic(plan_path(ws_root), json.dumps(doc, ensure_ascii=False, indent=1) + "\n")
+    write_atomic(plan_path(ws_root), json.dumps(doc, ensure_ascii=False, indent=1) + "\n")
 
 
 # --- status ----------------------------------------------------------------------

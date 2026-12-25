@@ -11,7 +11,15 @@ Entries are summarised from the release history; each version is a
 
 ### Security
 - The desktop extension's `run` tool checks every file argument, in every form, against the folders the writer granted.
-- Only the writer's click approves or dismisses a change, and approved changes go into the file only once the writer has agreed to that.
+- Only the writer's click approves or dismisses a change, and approved changes go into the file only once a yes from the writer is recorded (`edit_in_place`).
+
+### Fixed
+- An approved change keeps the draft's snapshot and text in step: `lc docx-comments` works after it, and the file is not taken for a new draft.
+- The plan survives a half-written log line, `lc plan check --repair` sets damaged lines aside, and two servers never give two changes the same id.
+- Every call to Word gives up after a while, so a Word that waits on a message no longer freezes every tool.
+- Reading a scene again no longer duplicates its setups and payoffs.
+- The index plan notices a changed pre-pass, and `prepass.json` is written whole.
+- Searches may start with a dash; `NaN` and `Inf` are text in question parameters; `setup` says what went wrong.
 
 - Dev: ruff `S` (bandit) security rules, Hypothesis fuzz tests for the manuscript reader, and an https-only guard on staged-update downloads.
 

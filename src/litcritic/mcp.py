@@ -33,6 +33,7 @@ from litcritic import (
     claude_app,
     dc,
     docx_cli,
+    ingest,
     kit,
     notes,
     overview,
@@ -43,7 +44,7 @@ from litcritic import (
     structure,
     winblock,
 )
-from litcritic.workspace import Workspace, repo_root
+from litcritic.workspace import Workspace, WorkspaceError, repo_root
 
 PROTOCOL_VERSION = "2025-06-18"  # answered when the client names none
 SERVER_NAME = "literary-critic"
@@ -607,6 +608,12 @@ def setup_work(grant: Any, a: dict[str, Any], reported: set[str] | None = None) 
         }
     except (setup.SetupError, settings.SettingsError, OSError, ValueError) as exc:
         raise ToolError("setup_failed", message=str(exc), **winblock.advice(exc)) from None
+    except ingest.IngestError as exc:
+        raise ToolError("ingest_failed", message=str(exc), **winblock.advice(exc)) from None
+    except WorkspaceError as exc:
+        raise ToolError("workspace_failed", message=str(exc), **winblock.advice(exc)) from None
+    except dc.DocError as exc:
+        raise ToolError("unreadable", message=exc.message, **winblock.advice(exc)) from None
     out["say"] = SETUP_SAVED if out.get("status") == "saved" else SETUP_NEXT
     _other_doc_control(out, reported)
     return out
@@ -744,6 +751,8 @@ def _confine_args(grant: Any, ws: Workspace, args: Any) -> None:
             base = notes.folder(ws.root) if in_notes else PATH_ARGS[key](ws)
             setattr(args, key, type(value)(grant.confine(value, base=base)))
             continue
+        if key in ("version", "old", "new") and value and _path_like(str(value)):
+            raise ToolError("not_allowed", detail=f"{value} is not a draft")
         for item in value if isinstance(value, list) else [value]:
             if isinstance(item, (str, Path)) and _path_like(str(item)):
                 grant.confine(item, base=ws.root)
@@ -760,9 +769,10 @@ def _run_argv(
     for a in argv[1:]:
         if a.split("=")[0] in ("--workspace", "--home"):
             raise ToolError("not_allowed", detail=f"{a} is set by the tool")
+    end = argv.index("--") if "--" in argv else len(argv)  # past it, only words
     try:
         try:
-            args = _parse([*argv, "--workspace", str(ws.root)])
+            args = _parse([*argv[:end], "--workspace", str(ws.root), *argv[end:]])
         except ToolError:
             args = _parse(argv)  # a subcommand without --workspace (`codex questions`)
     except _Help as usage:  # the chat asked how a command is used: tell it
@@ -852,14 +862,14 @@ def _json_run(grant: Any, work: str, argv: list[str]) -> dict[str, Any]:
 
 def locate(grant: Any, work: str, target: str, go: bool = True) -> dict[str, Any]:
     """Where a passage is for the writer, and with ``go`` Word taken there (`docx locate`)."""
-    return _json_run(grant, work, ["docx", "locate", target, *(["--go"] if go else [])])
+    return _json_run(grant, work, ["docx", "locate", *(["--go"] if go else []), "--", target])
 
 
 def places(grant: Any, work: str, targets: list[str]) -> dict[str, Any]:
     """A list of places, rendered by the places page as one button each."""
     if not targets:
         raise ToolError("missing_arguments", missing=["targets"])
-    out = _json_run(grant, work, ["docx", "places", *[str(t) for t in targets]])
+    out = _json_run(grant, work, ["docx", "places", "--", *[str(t) for t in targets]])
     live = out.get("live")
     if out.get("status") != "ok" or not isinstance(live, dict):
         return out
@@ -963,7 +973,7 @@ def _go(grant: Any, work: str, ws: Workspace, cid: str) -> dict[str, Any]:
         went = word_live.go(doc, text, str(where.get("at") or ""))
         if went.get("status") == "done":
             return went
-    return _json_run(grant, work, ["docx", "locate", "--quote", text, "--go"])
+    return _json_run(grant, work, ["docx", "locate", "--quote", "--go", "--", text])
 
 
 def change_go(grant: Any, args: dict[str, Any]) -> dict[str, Any]:
@@ -1069,9 +1079,9 @@ def select(grant: Any, args: dict[str, Any]) -> dict[str, Any]:
     try:
         try:
             return {"ok": True, "result": word_live.run("live.select", request)}
-        except dc.DocError:
+        except dc.DocError as exc:
             path = _named_document(grant, str(args.get("work") or ""), doc)
-            if path is None or not word_live.open_if_closed(path):
+            if exc.code == "LIVE_TIMEOUT" or path is None or not word_live.open_if_closed(path):
                 raise
             return {"ok": True, "result": word_live.run("live.select", request), "opened": True}
     except dc.DocError as exc:
@@ -1086,7 +1096,7 @@ def _opt(a: dict[str, Any], key: str, flag: str = "") -> list[str]:
     value = a.get(key)
     if not value:
         return []
-    return [flag, str(value)] if flag else [str(value)]
+    return [f"{flag}={value}"] if flag else [str(value)]
 
 
 def tools(grant: Any) -> list[Tool]:
@@ -1122,7 +1132,7 @@ def tools(grant: Any) -> list[Tool]:
             "show",
             "Read the novel: the table of contents, or the text of a chapter, scene or "
             "paragraph (c03, c03.s2, c03.s2.p4).",
-            lambda a: run_lc(grant, str(a.get("work") or ""), ["show", *_opt(a, "unit")]),
+            lambda a: run_lc(grant, str(a.get("work") or ""), ["show", "--", *_opt(a, "unit")]),
             {"work": WORK_ARG, "unit": {"type": "string"}},
             ("work",),
             read_only=True,
@@ -1133,7 +1143,7 @@ def tools(grant: Any) -> list[Tool]:
             lambda a: run_lc(
                 grant,
                 str(a.get("work") or ""),
-                ["find", str(a.get("query") or ""), *_opt(a, "within", "--in")],
+                ["find", *_opt(a, "within", "--in"), "--", str(a.get("query") or "")],
             ),
             {"work": WORK_ARG, "query": {"type": "string"}, "within": {"type": "string"}},
             ("work", "query"),
@@ -1149,8 +1159,9 @@ def tools(grant: Any) -> list[Tool]:
                 [
                     "codex",
                     "ask",
+                    *[f"--param={p}" for p in a.get("params") or []],
+                    "--",
                     str(a.get("question") or ""),
-                    *[x for p in a.get("params") or [] for x in ("--param", str(p))],
                 ],
             ),
             {

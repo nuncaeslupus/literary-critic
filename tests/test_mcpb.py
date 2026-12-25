@@ -175,3 +175,10 @@ def test_wheel_alone_reads_the_guide_and_schemas(tmp_path: Path) -> None:
         capture_output=True, text=True, check=True, cwd=tmp_path,
     ).stdout.split()  # fmt: skip
     assert int(out[0]) > 1000 and out[1] == "True"
+
+
+def test_manifest_license_matches_the_project() -> None:
+    manifest = json.loads((ROOT / "extension" / "manifest.json").read_text(encoding="utf-8"))
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    assert manifest["license"] == project["license"]
+    assert f"{manifest['license']} License" in (ROOT / "LICENSE").read_text(encoding="utf-8")

@@ -24,8 +24,9 @@ from pathlib import Path
 
 from litcritic import diff, query, structure
 from litcritic import spans as spanlib
-from litcritic.codex import Codex, CodexError, Item, _check_draft, _write_atomic
+from litcritic.codex import Codex, CodexError, Item, _check_draft
 from litcritic.textstats import WORD
+from litcritic.workspace import write_atomic
 
 HOP = ("depends_on", "refers_to", "pays_off")
 RENAME_MIN = 2  # consistent substitutions needed before a name counts as renamed
@@ -200,7 +201,7 @@ def sync(work_root: Path, to: str | None = None, cx: Codex | None = None) -> Rep
         for it in sorted(cx.items.values(), key=lambda x: x.id)
         if it.status == "needs_reread"
     ]
-    _write_atomic(
+    write_atomic(
         cx.root / "reread.jsonl",
         "".join(json.dumps(q, ensure_ascii=False) + "\n" for q in queue),
     )

@@ -3,6 +3,7 @@ id: t-dacc94be
 title: "setup tool reports ingest and workspace errors by their own code"
 label: "setup error codes"
 priority: 10
+status: merged
 touches: [src/litcritic/mcp.py]
 ---
 

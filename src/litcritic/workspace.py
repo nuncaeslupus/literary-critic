@@ -18,6 +18,14 @@ GUARD_TERMS = "guard-terms.txt"
 SUBDIRS = ("manuscript", "text", "index", "metrics", "analysis", "revisions", "log", "plan")
 
 
+def write_atomic(path: Path, data: str | bytes) -> None:
+    """Replace ``path`` whole (temp file in the same folder, then replace)."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_bytes(data.encode("utf-8") if isinstance(data, str) else data)
+    os.replace(tmp, path)
+
+
 class WorkspaceError(Exception):
     """Raised when a workspace path is invalid or unsafe."""
 

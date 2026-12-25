@@ -17,10 +17,14 @@ part's kind and title, the part it goes after, the edited fields).
 
 from __future__ import annotations
 
+import contextlib
 import copy
 import json
 import os
+import sys
+import time
 import tomllib
+from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -31,6 +35,7 @@ from litcritic.codex import Codex, CodexError
 SCHEMA_VERSION = 1
 PLAN_DIR = "plan"
 LOG = "log.jsonl"
+DAMAGED = "log.damaged"
 SNAPSHOT = "plan.json"
 
 MODES = ("iterative", "report")
@@ -93,39 +98,127 @@ def snapshot_path(root: Path) -> Path:
     return _dir(root) / SNAPSHOT
 
 
-def read_log(root: Path) -> list[dict[str, Any]]:
+def _event(line: bytes) -> dict[str, Any] | None:
+    try:
+        ev = json.loads(line.decode("utf-8"))
+    except ValueError:
+        return None
+    if not isinstance(ev, dict) or not isinstance(ev.get("seq"), int) or not ev.get("event"):
+        return None
+    return ev
+
+
+def _scan(root: Path) -> tuple[list[dict[str, Any]], list[bytes], list[tuple[int, bytes]], bool]:
+    """The log's events and their lines, its damaged lines (number, bytes), and whether the
+    only damage is the last line: a write a crash or a file sync cut short."""
     f = log_path(root)
-    if not f.is_file():
-        return []
+    rows = f.read_bytes().split(b"\n") if f.is_file() else []
     events: list[dict[str, Any]] = []
-    for n, line in enumerate(f.read_text(encoding="utf-8").splitlines(), 1):
+    good: list[bytes] = []
+    damaged: list[tuple[int, bytes]] = []
+    last = 0
+    for n, line in enumerate(rows, 1):
         if not line.strip():
             continue
-        try:
-            ev = json.loads(line)
-        except ValueError as exc:
-            raise PlanError(f"{LOG} line {n} is not JSON: {exc}") from exc
-        if not isinstance(ev, dict) or not isinstance(ev.get("seq"), int) or not ev.get("event"):
-            raise PlanError(f"{LOG} line {n} is not an event")
-        events.append(ev)
+        last = n
+        ev = _event(line)
+        if ev is None:
+            damaged.append((n, line))
+        else:
+            events.append(ev)
+            good.append(line)
+    return events, good, damaged, [n for n, _ in damaged] == [last]
+
+
+def read_log(root: Path) -> list[dict[str, Any]]:
+    """The events. A torn last line never happened (its command did not finish); damage
+    anywhere else is a ``PlanError``, for ``lc plan check --repair``."""
+    events, _good, damaged, torn = _scan(root)
+    if damaged and not torn:
+        raise PlanError(
+            f"{LOG} line {damaged[0][0]} is damaged; `lc plan check --repair` sets it aside"
+        )
     return events
 
 
+def _set_aside(root: Path, good: list[bytes], damaged: list[tuple[int, bytes]]) -> None:
+    """Move the damaged lines to ``log.damaged`` and keep the rest (hold the lock)."""
+    with (_dir(root) / DAMAGED).open("ab") as fh:
+        fh.write(b"".join(line + b"\n" for _, line in damaged))
+    workspace.write_atomic(log_path(root), b"".join(line + b"\n" for line in good))
+
+
 def _append(root: Path, event: dict[str, Any]) -> None:
-    _dir(root).mkdir(parents=True, exist_ok=True)
-    with log_path(root).open("a", encoding="utf-8", newline="\n") as fh:
-        fh.write(json.dumps(event, ensure_ascii=False) + "\n")
+    f = log_path(root)
+    _events, good, damaged, _torn = _scan(root)
+    if damaged:
+        _set_aside(root, good, damaged)
+    f.parent.mkdir(parents=True, exist_ok=True)
+    line = json.dumps(event, ensure_ascii=False).encode("utf-8") + b"\n"
+    if f.is_file() and (data := f.read_bytes()) and not data.endswith(b"\n"):
+        line = b"\n" + line  # whole, only its line end was lost
+    with f.open("ab") as fh:
+        fh.write(line)
         fh.flush()
         os.fsync(fh.fileno())
 
 
+LOCK_WAIT = 10.0  # seconds to wait for another program's write to the log
+
+
+@contextlib.contextmanager
+def _locked(root: Path) -> Iterator[None]:
+    """One writer at a time on this work's log, across programs (the app may run two
+    servers). The system drops the lock when its holder ends, so none is left behind."""
+    f = root / ".cache" / "plan.lock"
+    f.parent.mkdir(parents=True, exist_ok=True)
+    with f.open("ab") as fh:
+        until = time.monotonic() + LOCK_WAIT
+        while not _try_lock(fh.fileno()):
+            if time.monotonic() > until:
+                raise PlanError("another program is writing this work's plan; try again")
+            time.sleep(0.05)
+        try:
+            yield
+        finally:
+            _unlock(fh.fileno())
+
+
+if sys.platform == "win32":
+    import msvcrt
+
+    def _try_lock(fd: int) -> bool:
+        os.lseek(fd, 0, os.SEEK_SET)
+        try:
+            msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+        except OSError:
+            return False
+        return True
+
+    def _unlock(fd: int) -> None:
+        os.lseek(fd, 0, os.SEEK_SET)
+        msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+
+else:
+    import fcntl
+
+    def _try_lock(fd: int) -> bool:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return False
+        except OSError:  # a file system with no locks (a network share): go on without
+            return True
+        return True
+
+    def _unlock(fd: int) -> None:
+        with contextlib.suppress(OSError):
+            fcntl.flock(fd, fcntl.LOCK_UN)
+
+
 def write_snapshot(root: Path, state: dict[str, Any]) -> None:
-    """Atomically replace plan.json (temp file in the same folder, then replace)."""
-    _dir(root).mkdir(parents=True, exist_ok=True)
-    final = snapshot_path(root)
-    tmp = final.with_name(final.name + ".tmp")
-    tmp.write_text(json.dumps(state, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    os.replace(tmp, final)
+    text = json.dumps(state, ensure_ascii=False, indent=1) + "\n"
+    workspace.write_atomic(snapshot_path(root), text)
 
 
 # --- the pure core -----------------------------------------------------------
@@ -365,9 +458,24 @@ def record(
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """Append one event (checked against the replayed log), then write the snapshot.
 
+    A ``part`` or ``change`` given as a function is a new id, worked out from the state or
+    the events with the log locked, so two writers never take the same one.
+
     Returns ``(state, event)``. Raises Refused and writes nothing when the move is not allowed.
     """
-    state = load_state(root)
+    with _locked(root):
+        return _record(root, name, by, fields)
+
+
+def _record(
+    root: Path, name: str, by: str | None, fields: dict[str, Any]
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    events = read_log(root)
+    state = replay(events)
+    if callable(fields.get("part")):
+        fields["part"] = fields["part"](state)
+    if callable(fields.get("change")):
+        fields["change"] = fields["change"](events)
     event: dict[str, Any] = {
         "seq": state["last_seq"] + 1,
         "at": _now(),
@@ -402,11 +510,10 @@ def add(
     after: str | None = None,
     refs: dict[str, Any] | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
-    state = load_state(root)
     data: dict[str, Any] = {"kind": kind, "title": title}
     if after:
         data["after"] = after
-    return record(root, "added", by, part=next_part_id(state), data=data, refs=refs)
+    return record(root, "added", by, part=next_part_id, data=data, refs=refs)
 
 
 def transition(
@@ -551,8 +658,25 @@ def next_part(root: Path) -> dict[str, Any]:
 
 
 def check(root: Path, repair: bool = False) -> dict[str, Any]:
-    """Compare plan.json with a replay of the log; ``repair`` rewrites it from the log."""
-    state = load_state(root)
+    """Compare plan.json with a replay of the log; ``repair`` rewrites it from the log, and
+    sets aside the log's damaged lines when the rest still makes a plan."""
+    if repair:
+        with _locked(root):
+            return _check(root, repair)
+    return _check(root, repair)
+
+
+def _check(root: Path, repair: bool) -> dict[str, Any]:
+    events, good, damaged, _torn = _scan(root)
+    if damaged:
+        differs = f"{LOG} line {damaged[0][0]} is damaged"
+        if not repair:
+            return {"status": "differs", "differs": differs}
+        state = replay(events)  # raises, nothing touched, when a lost event was needed
+        _set_aside(root, good, damaged)
+        write_snapshot(root, state)
+        return {"status": "repaired", "last_seq": state["last_seq"], "differs": differs}
+    state = replay(events)
     snap_file = snapshot_path(root)
     snap: Any = None
     if snap_file.is_file():

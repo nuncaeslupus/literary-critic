@@ -7,7 +7,7 @@
   "author": {"name": "nuncaeslupus", "url": "https://github.com/nuncaeslupus"},
   "repository": {"type": "git", "url": "https://github.com/nuncaeslupus/literary-critic"},
   "homepage": "https://github.com/nuncaeslupus/literary-critic",
-  "license": "Apache-2.0",
+  "license": "MIT",
   "icon": "icon.png",
   "server": {
     "type": "uv",

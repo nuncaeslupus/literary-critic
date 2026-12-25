@@ -3,6 +3,7 @@ id: t-e0af56ef
 title: "architecture.md names a command that does not exist"
 label: "fix docx-out doc name"
 priority: 10
+status: merged
 touches: [docs/architecture.md]
 ---
 

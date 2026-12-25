@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import contextlib
 import json
-import os
 import re
 import secrets
 import tomllib
@@ -26,6 +25,7 @@ from typing import Any
 
 from litcritic import kinds, validate
 from litcritic import spans as spanlib
+from litcritic.workspace import write_atomic
 
 SCHEMA_VERSION = 1
 DIR = "codex"
@@ -133,13 +133,6 @@ class Item:
         )
 
 
-def _write_atomic(path: Path, text: str) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(text, encoding="utf-8")
-    os.replace(tmp, path)
-
-
 def synced(work_root: Path, draft: str) -> Codex | None:
     """The work's Codex when it loads and is synced to ``draft``; otherwise None.
 
@@ -192,7 +185,7 @@ class Codex:
         _check_draft(work_root, draft)
         (root / "items").mkdir(parents=True, exist_ok=True)
         meta = {"codex_schema": SCHEMA_VERSION, "synced_draft": draft}
-        _write_atomic(root / "codex.toml", _toml(meta))
+        write_atomic(root / "codex.toml", _toml(meta))
         return Codex(work_root)
 
     @property
@@ -204,7 +197,7 @@ class Codex:
         if "synced_draft" in values:
             _check_draft(self.root.parent, str(values["synced_draft"]))
         self.meta.update(values)
-        _write_atomic(self.root / "codex.toml", _toml(self.meta))
+        write_atomic(self.root / "codex.toml", _toml(self.meta))
 
     def _save(self, type_name: str) -> None:
         if type_name in self.damaged:
@@ -215,7 +208,7 @@ class Codex:
             )
         rows = sorted((i for i in self.items.values() if i.type == type_name), key=lambda i: i.id)
         text = "".join(json.dumps(i.as_json(), ensure_ascii=False) + "\n" for i in rows)
-        _write_atomic(self.root / "items" / f"{type_name}.jsonl", text)
+        write_atomic(self.root / "items" / f"{type_name}.jsonl", text)
 
     def _entry(
         self, op: str, item: Item, before: dict[str, Any] | None, by: str, draft: str = ""

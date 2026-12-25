@@ -3,6 +3,7 @@ id: t-dd7ea7d7
 title: "Write prepass.json atomically and guard the plan against a changed pre-pass"
 label: "atomic prepass write"
 priority: 10
+status: merged
 touches: [src/litcritic/prepass.py, src/litcritic/packets.py]
 ---
 

@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 
-from litcritic import codex, corpus, packets, sync, view
+from litcritic import codex, corpus, packets, prepass, spans, sync, view
 from litcritic.cli import main
 
 # --- fixtures ----------------------------------------------------------------------
@@ -1103,3 +1103,66 @@ def test_links_packet_links_payoffs_scene_packets_left_unlinked(tmp_path: Path) 
     assert codex.Codex(root).get(payoff).links == [{"rel": "pays_off", "to": setups[0].id}]
     doc = packets.plan(root)
     assert all(p["kind"] != "links" for p in doc["packets"]) and doc["links_asked"] == [payoff]
+
+
+def test_plan_detects_a_changed_prepass(ws: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    doc = packets.load_plan(ws)
+    draft = _draft(ws)
+    packets.render(ws, doc, "e1")  # the pre-pass the plan was made from
+    pre = json.loads(json.dumps(draft.pre))
+    del pre["candidates"][0]
+    prepass.write(ws, pre)
+    with pytest.raises(packets.PacketError, match="lc index plan"):
+        packets.render(ws, doc, "e1")
+    packets.render(ws, packets.plan(ws), "e1")
+
+    kept = (ws / "index" / "work" / "prepass.json").read_bytes()
+
+    def boom(src: object, dst: object) -> None:
+        raise OSError("disk full")
+
+    monkeypatch.setattr("litcritic.workspace.os.replace", boom)
+    with pytest.raises(OSError, match="disk full"):
+        prepass.write(ws, pre)
+    assert (ws / "index" / "work" / "prepass.json").read_bytes() == kept
+
+
+def test_rereading_a_scene_does_not_duplicate_its_setups(tmp_path: Path) -> None:
+    def edit(sc: list[list[str]]) -> list[list[str]]:
+        sc[3], sc[11] = _rewrite(sc[3]), _rewrite(sc[11])
+        return sc
+
+    root, _first, doc, _ = _reindexed(tmp_path, edit)
+    cx = codex.Codex(root)
+    before = {i.id: i.fields["label"] for i in cx.live("setup")}
+    assert len(before) == len(set(before.values()))
+    scene = _packed(doc)[0]
+    held = next(i for i in cx.live("setup") if i.fields["label"] == f"detail {scene}")
+    own = cx.add(
+        "setup",
+        "setup: mine",
+        {"label": "mine", "side": "setup"},
+        by="writer",
+        spans=[spans.Span(**held.spans[0].__dict__)],
+    )
+    for p in doc["packets"]:
+        answer = _scene_answer(root, p["id"])
+        assert _import(root, p["id"], answer).startswith("ok ")
+    after = {i.id: i.fields["label"] for i in codex.Codex(root).live("setup")}
+    assert after == {**before, own.id: "mine"}
+
+    # Read once more with another label: the earlier one goes, the writer's own stays.
+    p = next(p for p in doc["packets"] if any(u["scene"] == scene for u in p["inputs"]["units"]))
+    plan = packets.load_plan(root)
+    next(q for q in plan["packets"] if q["id"] == p["id"])["status"] = "todo"
+    packets._save_plan(root, plan)
+    answer = _scene_answer(root, p["id"])
+    for s in answer["scenes"]:
+        for su in s["setups"]:
+            su["label"] = f"new {su['label']}"
+    assert _import(root, p["id"], answer).startswith("ok ")
+    cx = codex.Codex(root)
+    labels = [i.fields["label"] for i in cx.live("setup")]
+    assert f"new detail {scene}" in labels and f"detail {scene}" not in labels
+    assert "mine" in labels and len(labels) == len(after)
+    assert cx.get(held.id).status == "retired"

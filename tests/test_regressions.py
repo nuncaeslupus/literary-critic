@@ -5,7 +5,19 @@ from pathlib import Path
 
 import pytest
 
-from litcritic import checklist, cli, guard, workspace
+from litcritic import (
+    change,
+    checklist,
+    cli,
+    codex,
+    docx_out,
+    guard,
+    ingest,
+    query,
+    rounds,
+    spans,
+    workspace,
+)
 
 
 def _git_repo(path: Path) -> Path:
@@ -78,3 +90,53 @@ def test_bad_types_reported_not_crashing(tmp_path: Path) -> None:
 def test_plan_refuses_invalid_catalogue(tmp_path: Path) -> None:
     (tmp_path / "areas").mkdir()
     assert cli.main(["checklist", "plan", "--root", str(tmp_path)]) == 2
+
+
+def test_docx_comments_after_an_approved_file_edit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An approved change written into the file moves the draft's snapshot and text
+    together: the comments copy still works, and ingesting the file again is no new draft."""
+    from test_docx_cli import _plain, _workspace
+
+    p1 = "Era una tarde fria de otoño y nadie salía de casa."
+    ws, doc = _workspace(tmp_path, _plain(p1, "La calle seguía vacía."), anchor=True)
+    old = (ws / "manuscript" / "v001.docx").read_bytes()
+    change.propose(ws, "fria", "fría", by="writer")
+    assert change.approve(ws, "C1")[1] == 0
+    assert (ws / "manuscript" / "v001.docx").read_bytes() == doc.read_bytes() != old
+    assert ingest.read(ws / "manuscript" / "v001.docx").paragraphs[0].text == (
+        p1.replace("fria", "fría")
+    )
+    ix = query.load(ws)
+    where = spans.make(
+        spans.Text(ix.paragraphs, ix.anchors, "v001"), "v001", ix.anchors[1], 0, ix.anchors[1], 8
+    )
+    fields = {
+        "level": "scene",
+        "severity": "medium",
+        "check": "scene-craft.purpose",
+        "confidence": 0.9,
+        "effort": "S",
+        "why": "Motivo.",
+    }
+    codex.Codex.init(ws, "v001").add("issue", "Punto", fields, [where])
+    rounds.build(ws)
+    out, _n = docx_out.build(ws)
+    assert out.is_file()
+    again = ingest.ingest(doc, ws)
+    assert again.unchanged and again.version == "v001"
+
+    # A work an older release left with its text ahead of its snapshot heals on ingest.
+    (ws / "manuscript" / "v001.docx").write_bytes(old)
+    again = ingest.ingest(doc, ws)
+    assert again.unchanged and again.version == "v001"
+    assert (ws / "manuscript" / "v001.docx").read_bytes() == doc.read_bytes()
+
+    # Stopped after the snapshot: the next ingest finishes the text and meta.
+    change.propose(ws, "vacía", "desierta", by="writer")
+    monkeypatch.setattr(ingest, "refresh", lambda *_a: False)
+    assert change.approve(ws, "C2")[1] == 0
+    (ws / "manuscript" / "v001.docx").write_bytes(doc.read_bytes())
+    again = ingest.ingest(doc, ws)
+    assert again.version == "v001" and "desierta" in (ws / "text" / "v001.txt").read_text("utf-8")
