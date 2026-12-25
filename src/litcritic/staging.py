@@ -40,8 +40,6 @@ DOWNLOAD = "https://github.com/nuncaeslupus/literary-critic/releases/download/v{
 RETRY_SECONDS = kit.CACHE_SECONDS  # a failed staging is retried the next day
 # Longer than every step's timeout together: an older lock was left by a dead server.
 LOCK_SECONDS = 3 * 3600
-    3 * 3600
-)  # longer than every step's timeout together; an older lock was left by a server that died mid-staging
 STEP_TIMEOUT = 900  # seconds for each uv step; installing pulls pywin32 from PyPI
 SELFTEST_TIMEOUT = 120
 PRIME_TIMEOUT = 60.0  # seconds for the Windows TLS fetch that installs a missing root
