@@ -266,6 +266,8 @@ _SAID = {
         "a fix of many places cannot be typed by hand one by one.",
         "write_timeout": "Word did not answer. It may be showing a message: close it, and look at "
         "that place, since the change may be there already. If it is not, approve it again.",
+        "live_timeout": "Nothing was changed: Word did not answer. It may be showing a message: "
+        "close it, then approve this again.",
         "consent": "Nothing was changed: you have not said yet whether approved changes may go "
         "into your file. Answer that in the chat, then approve this again.",
         "nothing_left": "There was nothing left to fix: no place has it any more.",
@@ -287,6 +289,8 @@ _SAID = {
         "corrección de muchos sitios no se puede escribir a mano uno por uno.",
         "write_timeout": "Word no ha respondido. Puede que muestre un mensaje: ciérralo y mira ese "
         "sitio, porque el cambio puede estar ya hecho. Si no lo está, apruébalo otra vez.",
+        "live_timeout": "No se ha cambiado nada: Word no ha respondido. Puede que muestre un "
+        "mensaje: ciérralo y vuelve a aprobar esto.",
         "consent": "No se ha cambiado nada: aún no has dicho si los cambios aprobados pueden "
         "ir a tu archivo. Respóndelo en el chat y vuelve a aprobar este.",
         "nothing_left": "No quedaba nada que corregir: ningún sitio lo tiene ya.",
@@ -657,8 +661,8 @@ def approve(
     payload, code = docx_cli.apply_edits(root, doc, [edit], why, word_only=word_only, pinned=pinned)
     if code != 0 and pinned and payload.get("reason") == "edit":
         payload = {**payload, "reason": "moved", "message": said(root, "moved")}
-    if payload.get("reason") == "write_timeout":
-        payload = {**payload, "message": said(root, "write_timeout")}
+    if payload.get("reason") in ("write_timeout", "live_timeout"):
+        payload = {**payload, "message": said(root, payload["reason"])}
     if code != 0:
         plan.record(
             root,

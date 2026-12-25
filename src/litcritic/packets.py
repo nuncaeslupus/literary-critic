@@ -1249,9 +1249,9 @@ def _scene_items(
     where = {a: i for i, a in enumerate(draft.anchors)}
 
     # Every setup and payoff with a place in this draft, then those whose passage is lost:
-    # these are only taken up by their label, and the writer's own never.
+    # these are only taken up by their label.
     placed = [i for i in cx.live("setup") if i.spans and i.spans[0].state != "lost"]
-    lost = [i for i in cx.live("setup") if i.by == "llm" and i.spans and i.spans[0].state == "lost"]
+    lost = [i for i in cx.live("setup") if i.spans and i.spans[0].state == "lost"]
 
     def planted_in(lo: int, hi: int) -> list[Item]:
         """The setups and payoffs an earlier read of these paragraphs left."""
@@ -1490,6 +1490,10 @@ def import_answer(ws_root: Path, packet_id: str, raw: str) -> str:
                 )
             queued = got_s.names
             reopened = set(got_s.reopened)
+            if reopened:
+                notes.append(
+                    f"{len(reopened)} payoff(s) lost their setup: `lc index plan` offers them again"
+                )
         try:
             cx.add_many(items, by="llm", batch=f"index:{doc['draft']}:{packet_id}")
         except CodexError as exc:
