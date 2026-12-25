@@ -468,7 +468,7 @@ wheels = [
 
 [[package]]
 name = "literary-critic"
-version = "0.1.32"
+version = "0.1.33"
 source = { editable = "." }
 dependencies = [
     { name = "doc-control", extra = ["live"] },
