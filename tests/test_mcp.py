@@ -190,6 +190,9 @@ def jekyll(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> mcp.Server:
 
 
 def _call_raw(server: mcp.Server, name: str, args: dict[str, Any]) -> dict[str, Any]:
+    tool = server.tools.get(name)
+    if tool is not None and tool.app_only:  # as its card calls it
+        args = {"card_key": server.card_key, **args}
     send = {"jsonrpc": "2.0", "id": 1, "method": "tools/call"}
     reply = _replay(server, [{**send, "params": {"name": name, "arguments": args}}])[0]
     result: dict[str, Any] = reply["result"]
@@ -463,6 +466,45 @@ def test_change_approve_tool_is_app_only_and_locates(
     change.propose(ws, "street", "road", by="writer")
     dismissed = _call_raw(server, "change_dismiss", {"work": "mynovel", "change": "C2"})
     assert _text(dismissed)["status"] == "dismissed"
+
+
+def test_app_only_tools_refuse_model_calls(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    server, ws = _change_work(tmp_path, monkeypatch)
+    server.log = log = io.StringIO()
+    only_cards = {n for n, t in server.tools.items() if t.app_only}
+    assert only_cards == {"change_approve", "change_dismiss", "change_go", "change_status"}
+    c1 = {"work": "mynovel", "change": "C1"}
+    for name in only_cards:
+        for key in ({}, {"card_key": ""}, {"card_key": "ñ"}, {"card_key": None}):
+            send = {"jsonrpc": "2.0", "id": 1, "method": "tools/call"}
+            call = {**send, "params": {"name": name, "arguments": {**c1, **key}}}
+            res = _replay(server, [call])[0]["result"]
+            assert res["isError"] and _text(res)["error"] == "not_allowed", name
+    from litcritic import change
+
+    assert change.status(ws, "C1")["changes"][0]["status"] == "proposed"
+
+    # The page gets the key; nothing the model reads or the log carries it.
+    read = {"jsonrpc": "2.0", "id": 1, "method": "resources/read"}
+    page = _replay(server, [{**read, "params": {"uri": mcp.CHANGE_URI}}])[0]["result"]
+    html = page["contents"][0]["text"]
+    assert f'cardKey = "{server.card_key}"' in html and mcp.KEY_MARK not in html
+    assert html.count("card_key: cardKey") == html.count('"tools/call"')
+    shown = _call_raw(server, "change_card", c1)
+    assert not _call_raw(server, "change_approve", c1)["isError"]
+    seen = json.dumps([shown, _listed(server)]) + log.getvalue()
+    assert server.card_key not in seen
+
+
+def test_the_card_key_is_kept_between_starts(tmp_path: Path) -> None:
+    state = tmp_path / "app" / "folders.json"
+    key = mcp.card_key(state)
+    assert len(key) >= 32 and mcp.card_key(state) == key
+    (state.parent / "card.key").write_text("cut", encoding="utf-8")
+    again = mcp.card_key(state)
+    assert again not in ("cut", key) and mcp.card_key(state) == again
+    (tmp_path / "file").write_text("", encoding="utf-8")
+    assert mcp.card_key(tmp_path / "file" / "folders.json") == ""  # one for this start only
 
 
 def test_change_card_proposes_inline_and_shows_a_batch(

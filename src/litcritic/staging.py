@@ -1,14 +1,20 @@
 """Self-update (release phase 2): build a newer release's runtime for the launcher.
 
-When the update check finds a newer release, ``stage`` downloads its wheel and hashed
-requirements, builds ``runtime/X.Y.Z`` with the uv the app gave this server (``UV``,
-release Q-5), self-tests it (``initialize`` and ``tools/list``) and only then names it
-``current`` in ``runtime/state.json``. ``extension/launch.py`` runs it at the next start
-and rolls back if it fails to start. Nothing changes in the running server.
+When the writer turned "Update automatically" on (``LC_AUTO_UPDATE``; off by default) and
+the update check finds a newer release, ``stage`` downloads its hashed requirements and
+checks their Sigstore signature: only the release workflow of this repository, run on
+``main``, can have made it (``IDENTITY``). The requirements pin every package, the
+project's wheel included, by hash. Then it builds ``runtime/X.Y.Z`` with the uv the app
+gave this server (``UV``, release Q-5), self-tests it (``initialize`` and
+``tools/list``) and only then names it ``current`` in ``runtime/state.json``.
+``extension/launch.py`` runs it at the next start and rolls back if it fails to start.
+Nothing changes in the running server.
 
-A release that sets ``reinstall`` (the manifest or the launcher changed), the "Update
-automatically" setting off (``LC_AUTO_UPDATE``), or no uv leaves the phase-1 notice
-instead. Any failure leaves the runtime unnamed; it is retried the next day.
+The check runs in a throwaway environment with ``sigstore``, itself pinned by hash in this
+package (``data/update-verifier.txt``). A release that sets ``reinstall`` (the manifest or
+the launcher changed), a signature that is missing or wrong, the setting off, or no uv
+leaves the phase-1 notice instead. Any failure leaves the runtime unnamed; it is retried
+the next day.
 """
 
 from __future__ import annotations
@@ -20,6 +26,7 @@ import shutil
 import subprocess
 import sys
 import time
+import urllib.error
 import urllib.request
 from collections.abc import Callable, Iterator
 from pathlib import Path
@@ -35,7 +42,19 @@ LOCK_SECONDS = 3600  # an older lock was left by a server that died mid-staging
 STEP_TIMEOUT = 900  # seconds for each uv step; installing pulls pywin32 from PyPI
 SELFTEST_TIMEOUT = 120
 PRIME_TIMEOUT = 60.0  # seconds for the Windows TLS fetch that installs a missing root
-OFF = {"", "0", "false", "no", "off"}
+ON = {"1", "true", "yes", "on"}  # anything else is off, an unexpanded placeholder included
+IDENTITY = (
+    "https://github.com/nuncaeslupus/literary-critic/.github/workflows/release.yml@refs/heads/main"
+)
+BUNDLE = ".sigstore.json"  # beside each release asset
+ISSUER = "https://token.actions.githubusercontent.com"
+VERIFIER = Path(__file__).parent / "data" / "update-verifier.txt"
+VERIFY_TIMEOUT = 120
+
+
+class Unverified(Exception):
+    """A release file is not signed by this repository's release workflow."""
+
 
 Fetch = Callable[[str], bytes]
 Run = Callable[..., Any]  # subprocess.run's signature
@@ -60,7 +79,7 @@ def runtime_root() -> Path:
 
 
 def enabled() -> bool:
-    return os.environ.get(AUTO_ENV, "").strip().lower() not in OFF
+    return os.environ.get(AUTO_ENV, "").strip().lower() in ON
 
 
 def find_uv() -> str | None:
@@ -206,6 +225,29 @@ def selftest(python: Path, run: Run = subprocess.run) -> bool:
     return bool((replies.get(1) or {}).get("result")) and bool(tools)
 
 
+def make_verifier(target: Path, uv: str, run: Run = subprocess.run) -> Path:
+    """An environment with ``sigstore``, wheels only and pinned by hash; its Python."""
+    python = python_of(target)
+    for cmd in (
+        [uv, "venv", "--python", sys.executable, str(target)],
+        [uv, "pip", "install", "--require-hashes", "--no-build", "--python", str(python),
+         "-r", str(VERIFIER)],
+    ):  # fmt: skip
+        run(cmd, check=True, capture_output=True, timeout=STEP_TIMEOUT, **_quiet())
+    return python
+
+
+def verify(python: Path, path: Path, run: Run = subprocess.run) -> None:
+    """``path`` was signed by the release workflow on ``main``, or ``Unverified``."""
+    cmd = [str(python), "-I", "-m", "sigstore", "verify", "identity",
+           "--bundle", f"{path}{BUNDLE}", "--cert-identity", IDENTITY,
+           "--cert-oidc-issuer", ISSUER, str(path)]  # fmt: skip
+    try:
+        run(cmd, check=True, capture_output=True, timeout=VERIFY_TIMEOUT, **_quiet())
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise Unverified(f"{path.name}: {_why(exc)}") from exc
+
+
 def _build(version: str, root: Path, uv: str, fetch: Fetch, run: Run) -> str:
     meta = json.loads(fetch(DOWNLOAD.format(v=version, name="release.json")))
     if meta.get("reinstall") is True:
@@ -214,8 +256,23 @@ def _build(version: str, root: Path, uv: str, fetch: Fetch, run: Run) -> str:
     shutil.rmtree(downloads, ignore_errors=True)
     downloads.mkdir(parents=True)
     reqs = f"requirements-{version}.txt"
-    for name in (reqs, f"literary_critic-{version}-py3-none-any.whl"):
+    wheel = f"literary_critic-{version}-py3-none-any.whl"
+
+    def get(name: str) -> None:
         (downloads / name).write_bytes(fetch(DOWNLOAD.format(v=version, name=name)))
+
+    get(reqs)
+    try:
+        get(reqs + BUNDLE)
+    except urllib.error.HTTPError as exc:
+        if exc.code != 404:
+            raise
+        raise Unverified(f"{reqs} has no signature") from exc
+    verify(make_verifier(downloads / "verifier", uv, run), downloads / reqs, run)
+    # An older release's files are signed too: these must be for this very version.
+    if f" @ ./{wheel} " not in (downloads / reqs).read_text(encoding="utf-8"):
+        raise Unverified(f"{reqs} is for another version")
+    get(wheel)
     target = root / version
     shutil.rmtree(target, ignore_errors=True)
     steps = (
@@ -249,7 +306,8 @@ def stage(
 ) -> str:
     """Stage release ``latest`` for the next start. The outcome: ``staged``, ``ready``
     (staged before), ``none`` (nothing newer), ``off`` (setting off or no uv),
-    ``reinstall`` (needs the ``.mcpb``), ``busy`` (another server is staging) or
+    ``reinstall`` (needs the ``.mcpb``), ``unverified`` (its signature is missing or
+    wrong: nothing was installed), ``busy`` (another server is staging) or
     ``failed``. ``force`` ("update now") skips the daily retry limit."""
     if not latest or not _newer(latest):
         return "none"
@@ -272,6 +330,10 @@ def stage(
         save(root, state)
         try:
             outcome = _build(latest, root, uv, fetch, run)
+        except Unverified as exc:
+            shutil.rmtree(root / "downloads" / latest, ignore_errors=True)
+            _note(root, latest, str(exc))
+            return "unverified"
         except Exception as exc:  # offline, a bad hash, a uv error: try again tomorrow
             shutil.rmtree(root / latest, ignore_errors=True)
             _note(root, latest, _why(exc))

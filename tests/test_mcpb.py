@@ -49,7 +49,7 @@ def test_pack_mcpb_contents_and_manifest(tmp_path: Path) -> None:
     assert set(settings) == {"novels_folder", "auto_update"}
     folder, auto = settings["novels_folder"], settings["auto_update"]
     assert folder["type"] == "directory" and folder["multiple"]
-    assert auto["type"] == "boolean" and auto["default"] is True
+    assert auto["type"] == "boolean" and auto["default"] is False
     env = manifest["server"]["mcp_config"]["env"]
     assert env == {"LC_AUTO_UPDATE": "${user_config.auto_update}", "DOC_CONTROL_STORE": "appdata"}
 

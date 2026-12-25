@@ -4,7 +4,7 @@ name: release
 # A PR that changes the bundle or this workflow runs every step but the publishing.
 on:
   pull_request:
-    paths: [".github/workflows/release.yml", "scripts/**", "extension/**", "uv.lock"]
+    paths: [".github/workflows/release.yml", "scripts/**", "extension/**", "uv.lock", "src/litcritic/staging.py", "src/litcritic/data/update-verifier.txt"]
   push:
     branches: [main]
     paths: [pyproject.toml]
@@ -69,18 +69,24 @@ jobs:
           subject-path: |
             dist/literary-critic-*.mcpb
             dist/assets/*.whl
+      # The updater checks these signatures before it installs a release
+      # (src/litcritic/staging.py). A pull request only proves that the verifier installs.
+      - if: steps.version.outputs.skip != '1' && github.event_name == 'pull_request'
+        run: uv run --no-dev python scripts/sign_release.py
       - if: steps.version.outputs.skip != '1' && github.event_name != 'pull_request'
         run: |
           v=${{ steps.version.outputs.version }}
           cp dist/assets/* dist/
           (cd dist && sha256sum literary-critic-$v.mcpb *.whl requirements-$v.txt release.json > SHA256SUMS)
+          uv run --no-dev python scripts/sign_release.py "dist/literary-critic-$v.mcpb" \
+            dist/SHA256SUMS dist/*.whl "dist/requirements-$v.txt" dist/release.json
           cat > dist/notes.md <<NOTES
           To install: download literary-critic-$v.mcpb below, then drag it onto the
           Claude app's window (Settings → Extensions) and press Install. Your novels,
           notes and settings stay as they are.
           NOTES
           gh release create "v$v" "dist/literary-critic-$v.mcpb" dist/SHA256SUMS dist/*.whl \
-            "dist/requirements-$v.txt" dist/release.json \
+            "dist/requirements-$v.txt" dist/release.json dist/*.sigstore.json \
             --target "$GITHUB_SHA" --title "literary-critic $v" --notes-file dist/notes.md
       - name: Re-record the README demo GIF
         if: steps.version.outputs.skip != '1' && github.event_name != 'pull_request'

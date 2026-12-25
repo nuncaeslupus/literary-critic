@@ -17,6 +17,7 @@ import contextlib
 import io
 import json
 import os
+import secrets
 import shutil
 import sys
 import threading
@@ -44,7 +45,7 @@ from litcritic import (
     structure,
     winblock,
 )
-from litcritic.workspace import Workspace, WorkspaceError, repo_root
+from litcritic.workspace import Workspace, WorkspaceError, repo_root, write_atomic
 
 PROTOCOL_VERSION = "2025-06-18"  # answered when the client names none
 SERVER_NAME = "literary-critic"
@@ -56,6 +57,11 @@ UI_PAGES = {
     PLACES_URI: Path(__file__).with_name("ui") / "places.html",
     CHANGE_URI: Path(__file__).with_name("ui") / "change.html",
 }
+
+# A card page carries this server's key, and the tools only a card may call ask for it: the
+# host hides those tools from the model, and the server refuses a call without the key.
+KEY_MARK = "%CARD_KEY%"  # where a page takes the key
+KEY_ARG = "card_key"
 
 Handler = Callable[[dict[str, Any]], dict[str, Any]]
 
@@ -104,7 +110,9 @@ class Server:
         instructions: str = "",
         version: str = __version__,
         log: TextIO | None = None,
+        card_key: str = "",
     ) -> None:
+        self.card_key = card_key or secrets.token_urlsafe(32)
         self.tools = {t.name: t for t in tools}
         self.instructions = instructions
         self.version = version
@@ -164,7 +172,7 @@ class Server:
             uri = params.get("uri")
             if uri not in UI_PAGES:
                 return _error(msg_id, -32002, f"resource not found: {uri}")
-            text = UI_PAGES[uri].read_text(encoding="utf-8")
+            text = UI_PAGES[uri].read_text(encoding="utf-8").replace(KEY_MARK, self.card_key)
             self._note("page", uri)  # the host fetched a card page
             contents = [{"uri": uri, "mimeType": UI_MIME, "text": text}]
             return _result(msg_id, {"contents": contents})
@@ -178,10 +186,17 @@ class Server:
         args = params.get("arguments") or {}
         if not isinstance(args, dict):
             return _error(msg_id, -32602, "arguments must be an object")
+        key = args.get(KEY_ARG)
+        args = {k: v for k, v in args.items() if k != KEY_ARG}  # never logged
+        from_card = isinstance(key, str) and secrets.compare_digest(
+            key.encode(), self.card_key.encode()
+        )
         missing = [k for k in tool.required if k not in args]
         began = time.monotonic()
         try:
-            if missing:
+            if tool.app_only and not from_card:
+                raise ToolError("not_allowed", message=CARD_ONLY)
+            elif missing:
                 raise ToolError("missing_arguments", missing=missing)
             else:
                 out, is_error = tool.handler(args), False
@@ -811,6 +826,10 @@ WRITER_ONLY = (
     "Only the writer's click approves or dismisses a change: show it with change_card. "
     "Where its buttons cannot be shown, the writer types the change in the document."
 )
+CARD_ONLY = (
+    "Only the buttons of a change card do this. Show the change with change_card; if its "
+    "buttons say this, show the change again for a fresh card."
+)
 ASK_CONSENT = (
     "The writer was never asked whether approved changes may go into their file, so Approve "
     "will not write yet. Ask now, and record the answer with setup edit_in_place."
@@ -1410,6 +1429,30 @@ def log_file(state: Path) -> Path:
     return path
 
 
+def card_key(state: Path) -> str:
+    """The key of this install's card pages, in ``card.key`` next to ``folders.json``: kept,
+    so a card from an earlier start, or shown by the other server, still works. "" when it
+    cannot be kept."""
+    path = state.parent / "card.key"
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with contextlib.suppress(FileExistsError):
+            fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+            with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                fh.write(secrets.token_urlsafe(32))
+        for _ in range(5):  # another server may be writing it this very moment
+            key = path.read_text(encoding="utf-8").strip()
+            if len(key) >= 32 and key.replace("-", "").replace("_", "").isalnum():
+                break
+            time.sleep(0.05)
+        else:  # cut short: a new one
+            key = secrets.token_urlsafe(32)
+            write_atomic(path, key)
+        return key
+    except (OSError, UnicodeDecodeError):
+        return ""
+
+
 # doc-control keeps its backups in the app's data folder, never beside the manuscript, and
 # the manuscript changes only through Word (release T6).
 SERVER_ENV = {"DOC_CONTROL_STORE": "appdata", docx_cli.WORD_ONLY_ENV: "1"}
@@ -1424,7 +1467,9 @@ def _cmd(args: Any) -> int:
     log: Any = sys.stderr
     with contextlib.suppress(OSError):  # no log file is no reason not to serve
         log = _Tee(sys.stderr, log_file(state_file()).open("a", encoding="utf-8"))
-    server = Server(tools(Grant(args.folders)), INSTRUCTIONS, log=log)
+    server = Server(
+        tools(Grant(args.folders)), INSTRUCTIONS, log=log, card_key=card_key(state_file())
+    )
     server._note("start", _brief(versions(), 1000), _brief(args.folders, 1000))
     # Which uv the app gave this process (release Q-5: can staging reuse it?)
     server._note("uv", _brief({"UV": os.environ.get("UV"), "path": shutil.which("uv")}, 500))
