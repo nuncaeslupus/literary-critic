@@ -9,10 +9,13 @@ Entries are summarised from the release history; each version is a
 
 ## [Unreleased]
 
+## [0.1.33] - 2026-12-25
+
+Install this one by hand once: the extension's settings changed.
+
 ### Security
 - The desktop extension's `run` tool checks every file argument, in every form, against the folders the writer granted.
 - Only the writer's click approves or dismisses a change, and approved changes go into the file only once a yes from the writer is recorded (`edit_in_place`).
-
 - An automatic update is installed only when the release is signed by this repository's release workflow.
 - The server itself refuses calls to the change card's own tools that do not come from a card.
 - *Update automatically* is off by default; turn it on in the extension's settings.
@@ -185,7 +188,8 @@ Entries are summarised from the release history; each version is a
 - The launcher picks the newest healthy runtime, with rollback.
 - State place with a Controlled folder access fallback.
 
-[Unreleased]: https://github.com/nuncaeslupus/literary-critic/compare/v0.1.32...HEAD
+[Unreleased]: https://github.com/nuncaeslupus/literary-critic/compare/v0.1.33...HEAD
+[0.1.33]: https://github.com/nuncaeslupus/literary-critic/releases/tag/v0.1.33
 [0.1.32]: https://github.com/nuncaeslupus/literary-critic/releases/tag/v0.1.32
 [0.1.31]: https://github.com/nuncaeslupus/literary-critic/releases/tag/v0.1.31
 [0.1.30]: https://github.com/nuncaeslupus/literary-critic/releases/tag/v0.1.30
