@@ -24,9 +24,10 @@ from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any
 
-from litcritic import dc, structure
+from litcritic import dc, structure, workspace
 
 FORMATS = (".txt", ".md", ".docx", ".odt")
+AS_INGESTED = "as-ingested"  # under manuscript/: a draft's file before any approved change
 META_SCHEMA = 2  # 2: each paragraph carries its doc-control address ``at``
 
 
@@ -353,6 +354,25 @@ def _versions(ws_root: Path) -> list[Path]:
     return sorted(found, key=lambda p: int(p.stem[1:]))
 
 
+def _read_from(ws_root: Path, version: str) -> str:
+    """The hash of the file a draft's text was read from ("" when it has no readable meta)."""
+    try:
+        meta = json.loads((ws_root / "text" / f"{version}.meta.json").read_text(encoding="utf-8"))
+        return str(meta["source_sha256"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return ""
+
+
+def _replace_snapshot(snapshot: Path, data: bytes) -> None:
+    """The draft's working copy becomes ``data``. The file as the writer first gave it is
+    kept once, in ``manuscript/as-ingested/``, and never written again."""
+    first = snapshot.parent / AS_INGESTED / snapshot.name
+    if not first.exists() and snapshot.read_bytes() != data:
+        first.parent.mkdir(exist_ok=True)
+        workspace.write_atomic(first, snapshot.read_bytes())
+    workspace.write_atomic(snapshot, data)
+
+
 def ingest(path: Path, ws_root: Path) -> Result:
     """Snapshot ``path`` into the workspace and write ``text/vNNN.txt`` + meta."""
     data = path.read_bytes()
@@ -375,9 +395,16 @@ def ingest(path: Path, ws_root: Path) -> Result:
     if existing and hashlib.sha256(existing[-1].read_bytes()).hexdigest() == digest:
         version = existing[-1].stem
         text = ws_root / "text" / f"{version}.txt"
-        if text.is_file() and (ws_root / "text" / f"{version}.meta.json").is_file():
+        if text.is_file() and _read_from(ws_root, version) == digest:
             return Result(version, True, len(draft.paragraphs), text, tuple(draft.notes))
         # A previous run stopped after the snapshot: finish writing text and meta.
+    elif existing and _read_from(ws_root, existing[-1].stem) == digest:
+        # An older release kept the draft's text up with an approved change, not its
+        # snapshot: this very file is that draft, not a new one.
+        version = existing[-1].stem
+        _replace_snapshot(existing[-1], data)
+        text = ws_root / "text" / f"{version}.txt"
+        return Result(version, True, len(draft.paragraphs), text, tuple(draft.notes))
     (ws_root / "manuscript").mkdir(parents=True, exist_ok=True)
     (ws_root / "manuscript" / f"{version}{path.suffix.lower()}").write_bytes(data)
     return _write_text(ws_root, version, path.name, digest, draft)
@@ -426,9 +453,11 @@ def _write_text(ws_root: Path, version: str, source_name: str, digest: str, draf
 def refresh(ws_root: Path, doc: Path) -> bool:
     """Bring the latest ingested draft up to a change written into ``doc``: its paragraphs
     are patched in ``text/vNNN.txt``, ``vNNN.meta.json`` and the fingerprints of
-    ``index/vNNN/structure.json``, so ``find``, ``show`` and the Codex read the novel as it
-    is now, without a new version. Only when the paragraphs are the same in number (a
-    change inside a paragraph); False, nothing touched, otherwise (ingest the file again)."""
+    ``index/vNNN/structure.json``, and its snapshot becomes this file (the one first
+    ingested stays in ``manuscript/as-ingested/``),
+    so ``find``, ``show`` and the Codex read the novel as it is now, without a new version.
+    Only when the paragraphs are the same in number (a change inside a paragraph); False, nothing
+    touched, otherwise (ingest the file again)."""
     versions = [p for p in (ws_root / "text").glob("v*.meta.json") if p.name[:4].startswith("v")]
     if not versions:
         return False
@@ -448,6 +477,9 @@ def refresh(ws_root: Path, doc: Path) -> bool:
         )
         if struct is not None and len(struct["paragraphs"]) != len(old):
             return False
+        snapshot = ws_root / "manuscript" / f"{version}{doc.suffix.lower()}"
+        if not snapshot.is_file():
+            return False
     except (OSError, ValueError, KeyError, IngestError, dc.DocError):
         return False
     meta.update(
@@ -455,10 +487,13 @@ def refresh(ws_root: Path, doc: Path) -> bool:
         words=len(draft.text.split()),
         paragraphs=[p.meta() for p in draft.paragraphs],
     )
+    # The snapshot first and the meta last: stopped halfway, the next ingest of this file
+    # finds the meta naming other bytes and finishes.
+    _replace_snapshot(snapshot, data)
     if struct is not None:
         for row, p in zip(struct["paragraphs"], draft.paragraphs, strict=True):
             row[1] = structure.fingerprint(p.text)
-        struct_file.write_text(json.dumps(struct, ensure_ascii=False, indent=None) + "\n", "utf-8")
-    text_file.write_text(draft.text, encoding="utf-8")
-    meta_file.write_text(json.dumps(meta, ensure_ascii=False, indent=0) + "\n", encoding="utf-8")
+        workspace.write_atomic(struct_file, json.dumps(struct, ensure_ascii=False) + "\n")
+    workspace.write_atomic(text_file, draft.text)
+    workspace.write_atomic(meta_file, json.dumps(meta, ensure_ascii=False, indent=0) + "\n")
     return True

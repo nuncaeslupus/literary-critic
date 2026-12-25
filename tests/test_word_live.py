@@ -8,7 +8,7 @@ import pytest
 from doc_control.model.address import Address, fingerprint
 from test_docx_cli import _corpus_docx, _plain, _workspace
 
-from litcritic import change, dc, plan, word_live
+from litcritic import change, dc, docx_cli, mcp, plan, word_live
 from litcritic.cli import main
 
 LOC = {"chapter": "7", "page": 112, "first_words": "Ya voy", "last_words": "cansada."}
@@ -589,3 +589,49 @@ def test_a_document_that_cannot_be_opened_is_not_retried(
     doc.write_bytes(_plain("Una tarde fría."))
     assert word_live.go(doc, "fría")["status"] == "failed"
     assert word.calls[1:] == ["live.select", "live.status", "live.open"]
+
+
+def test_live_calls_have_a_timeout(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A Word that shows a dialog never answers: every live call gives up, says so, and the
+    server goes on."""
+    monkeypatch.setattr(word_live, "LIVE_TIMEOUT", 0.05)
+    monkeypatch.setattr(word_live, "WRITE_TIMEOUT", 0.05)
+    release = threading.Event()
+    hang = {"live.select", "live.status", "live.open"}
+
+    def run(name: str, request: dict[str, Any]) -> dict[str, Any]:
+        if name in hang or request.get("engine") == "live":
+            release.wait(10)
+            raise dc.DocError("LATE", "too late")
+        return {}
+
+    monkeypatch.setattr(dc, "run", run)
+    began = time.monotonic()
+    out = mcp.select(None, {"doc": "MyNovel.docx", "at": "p1"})
+    assert out["ok"] is False and out["error"]["code"] == "LIVE_TIMEOUT"
+    assert "showing a message" in out["error"]["message"]
+    doc = tmp_path / "MyNovel.docx"
+    assert docx_cli.confirm(doc, "p1", live=True) is False
+    for call in (
+        lambda: word_live.write({"doc": str(doc)}),
+        lambda: docx_cli._live_paragraph(doc, "x"),
+        lambda: change._recipe(doc, "collapse-spaces", held=True),
+    ):
+        with pytest.raises(dc.DocError) as err:
+            call()
+        assert err.value.code == "LIVE_TIMEOUT"
+    assert time.monotonic() - began < 5
+    release.set()
+
+
+def test_a_write_word_does_not_answer_is_said_and_can_be_approved_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    refuse = dc.DocError("LIVE_TIMEOUT", "Word did not answer")
+    _fake, code, out, _before, _doc = _approve_live(tmp_path, monkeypatch, capsys, refuse)
+    assert code == 1 and out["reason"] == "write_timeout"
+    assert "puede estar ya hecho" in out["message"]
+    ws = tmp_path / "MyNovel" / "literary-critic"
+    assert change.status(ws, "C1")["changes"][0]["status"] == "refused"

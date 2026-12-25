@@ -346,3 +346,52 @@ def test_plan_next_aspect_part_builds_area_round(
     assert _run(root, capsys, "next")[1]["command"] is None  # an overview is read
     part = {"kind": "report-part", "refs": {"issues": ["i1", "i2"]}}
     assert plan.command_for(part) == ["round", "build", "--issues", "i1,i2"]
+
+
+def test_torn_log_line_is_repairable(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = _work(tmp_path, monkeypatch)
+    plan.init(root, "iterative")
+    plan.add(root, "aspect", "año\u2028nuevo", "writer")  # a line separator in the text is no line
+    whole = _log_bytes(root)
+    last = whole.rstrip(b"\n").rsplit(b"\n", 1)[1]
+    for cut in (last[: len(last) // 2], last[: last.index("ñ".encode()) + 1], b"\0" * 9):
+        plan.log_path(root).write_bytes(whole + cut)  # a crash halfway through an append
+        assert len(plan.read_log(root)) == 2
+        assert _run(root, capsys, "status")[0] == 0
+        assert _run(root, capsys, "check")[1]["status"] == "differs"
+        assert _run(root, capsys, "check", "--repair")[1]["status"] == "repaired"
+        assert _log_bytes(root) == whole
+    # A last line that has its end was written whole: damage there is said, not dropped.
+    plan.log_path(root).write_bytes(whole + b'{"seq": 3, "ev\n')
+    with pytest.raises(plan.PlanError, match="--repair"):
+        plan.read_log(root)
+    # Without a repair, the next move sets the torn line aside itself.
+    plan.log_path(root).write_bytes(whole + last[:20])
+    plan.transition(root, "start", "P2", "writer")
+    assert [e["seq"] for e in plan.read_log(root)] == [1, 2, 3]
+    # A whole line that only lost its end is kept.
+    plan.log_path(root).write_bytes(whole.rstrip(b"\n"))
+    plan.transition(root, "start", "P2", "writer")
+    assert [e["event"] for e in plan.read_log(root)] == ["initialized", "added", "started"]
+
+
+def test_damage_inside_the_log_is_said_and_repaired_only_when_the_rest_holds(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = _work(tmp_path, monkeypatch)
+    plan.init(root, "iterative")
+    lines = _log_bytes(root)
+    plan.record(root, "note", "tool")
+    good = _log_bytes(root)[len(lines) :]
+    plan.log_path(root).write_bytes(lines + b'{"seq": 2, "ev\n' + good)
+    code, out = _run(root, capsys, "status")
+    assert code == 2 and "--repair" in out["message"]
+    assert _run(root, capsys, "check", "--repair")[1]["status"] == "repaired"
+    assert _log_bytes(root) == lines + good
+    assert (root / "plan" / plan.DAMAGED).read_bytes() == b'{"seq": 2, "ev\n'
+    damaged = b"{torn\n" + good + b'{"seq": 3, "by": "writer", "event": "started", "part": "P1"}\n'
+    plan.log_path(root).write_bytes(damaged)  # the event that made the plan is gone
+    assert _run(root, capsys, "check", "--repair")[0] == 2
+    assert _log_bytes(root) == damaged

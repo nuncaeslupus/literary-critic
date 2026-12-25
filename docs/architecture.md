@@ -47,7 +47,7 @@ is `convert.py`, which writes a minimal `.docx` for paragraphs held in memory
 | `sync.py`, `upgrade.py` | through `diff`, `spans`, `ingest`, `structure` | Codex sync report; `lc upgrade` of old workspaces |
 | `locate.py` | `locate` (`structure: false`), `page.estimate`, `Document.paragraphs` | Writer wording: chapter, page, first and last words, Find string |
 | `docx_cli.py` (`lc docx`) | `anchor.resolve`, `find` (count and `query_word`), `batch` (`text.replace`), `term.rename`, `info`, `history.list`, `undo` | Quote-to-address resolution, refusals in writer language |
-| `docx_out.py` (`lc docx-out`) | `batch` (`comment.add`) | Feedback comments from round actions, on a copy |
+| `docx_out.py` (`lc docx-comments`) | `batch` (`comment.add`) | Feedback comments from round actions, on a copy |
 | `setup.py` | `info` (Word lock) | Writer onboarding |
 | `kit.py` (`lc doctor`) | `capabilities` | Platform self-test |
 | `word_live.py` (`lc word`) | `live.select`, `live.save`, `live.close`, `live.open`, `live.selection` (fed by `locate`) | The same operation as computer-use steps and a writer line when the live engine cannot reach Word, with the doc-control MCP call that would |
@@ -68,5 +68,5 @@ a document.
 4. **Next draft** — `diff` aligns drafts, `spans` re-anchors the Codex exactly,
    `sync` reports what changed.
 5. **Write back** — only with the writer's approval: `lc docx` (plain edits with a backup,
-   renames, undo) and `lc docx-out` (comments) go through doc-control's `batch`,
+   renames, undo) and `lc docx-comments` (comments) go through doc-control's `batch`,
    which locks, backs up and verifies.

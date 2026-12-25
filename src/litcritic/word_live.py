@@ -223,6 +223,7 @@ def _unfindable(payload: dict[str, Any]) -> dict[str, Any] | None:
 
 
 LIVE_TIMEOUT = 10.0  # seconds a live call may take before the steps take over
+WRITE_TIMEOUT = 60.0  # seconds for a write, or a read of the whole document
 FIND_CODES = {"^p": "\r", "^t": "\t", "^^": "^"}  # Word's Find-box codes with a plain form
 
 
@@ -312,9 +313,10 @@ def _thread() -> concurrent.futures.ThreadPoolExecutor:
 
 def run(name: str, request: dict[str, Any], timeout: float | None = None) -> dict[str, Any]:
     """doc-control's ``name`` on the live thread, given up after ``timeout`` seconds
-    (raises ``dc.DocError``). A call that times out leaves its thread stuck, so the next
-    call starts a new one."""
+    (``LIVE_TIMEOUT`` by default; raises ``dc.DocError``). A call that times out leaves its
+    thread stuck, so the next call starts a new one."""
     global _POOL
+    timeout = LIVE_TIMEOUT if timeout is None else timeout  # never without one: Word may hang
     future = _thread().submit(dc.run, name, request)
     try:
         return future.result(timeout=timeout)
@@ -322,7 +324,11 @@ def run(name: str, request: dict[str, Any], timeout: float | None = None) -> dic
         stuck, _POOL = _POOL, None
         if stuck is not None:
             stuck.shutdown(wait=False)
-        raise dc.DocError("LIVE_TIMEOUT", f"Word did not answer in {timeout:g}s") from exc
+        raise dc.DocError(
+            "LIVE_TIMEOUT",
+            f"Word did not answer in {timeout:g}s; it may be showing a message: "
+            "close it in Word, then try again",
+        ) from exc
 
 
 def _timed(name: str, request: dict[str, Any]) -> dict[str, Any]:
@@ -351,7 +357,7 @@ def write(request: dict[str, Any]) -> dict[str, Any]:
     """One ``doc.batch`` in the open document (``engine: "live"``). The request carries
     ``"tracked": false``, so the edit is a plain write; an older doc-control refuses that
     with ``SCHEMA_INVALID``. Raises ``dc.DocError``."""
-    return run("doc.batch", {**request, "engine": "live"})
+    return run("doc.batch", {**request, "engine": "live"}, WRITE_TIMEOUT)
 
 
 def go(doc: Path, phrase: str, at: str = "") -> dict[str, Any]:
@@ -368,8 +374,8 @@ def go(doc: Path, phrase: str, at: str = "") -> dict[str, Any]:
     try:
         try:
             got = _timed("live.select", request)
-        except dc.DocError:
-            if not open_if_closed(doc):
+        except dc.DocError as exc:
+            if exc.code == "LIVE_TIMEOUT" or not open_if_closed(doc):
                 raise
             got = _timed("live.select", request)
     except dc.DocError as exc:
@@ -396,8 +402,8 @@ def _live(op: str, request: dict[str, Any]) -> dict[str, Any]:
     document Word does not have open opens it first, then goes there."""
     try:
         result = _timed(LIVE[op], request)
-    except dc.DocError:
-        if op != "locate" or not open_if_closed(Path(request["doc"])):
+    except dc.DocError as exc:
+        if op != "locate" or exc.code == "LIVE_TIMEOUT" or not open_if_closed(Path(request["doc"])):
             raise
         result = _timed(LIVE[op], request)
     if op == "locate" and (not result.get("at") or result.get("selected") is False):

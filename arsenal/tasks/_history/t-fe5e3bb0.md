@@ -3,6 +3,7 @@ id: t-fe5e3bb0
 title: "Plan log survives a torn line and concurrent writers"
 label: "robust plan log"
 priority: 5
+status: merged
 touches: [src/litcritic/plan.py, src/litcritic/change.py]
 ---
 

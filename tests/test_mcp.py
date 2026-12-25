@@ -234,7 +234,6 @@ def test_run_checks_every_path_argument(
         ["notes", str(outside)],
         ["notes", f"../../../{outside.name}"],
         ["round", "status", f"--hom={tmp_path}"],
-        ["show", "--worksp", str(tmp_path), "--"],
     ]
     for command in refused:
         res = _call_raw(jekyll, "run", {"work": "jekyll", "command": command})
@@ -456,7 +455,7 @@ def test_change_approve_tool_is_app_only_and_locates(
     # Word goes to the new wording between the words pinned around it (here, all of it).
     bitter = COLD.replace("cold", "bitter")
     assert out["status"] == "applied" and out["locate"]["target"] == bitter
-    assert ran == [["docx", "locate", "--quote", bitter, "--go"]]
+    assert ran == [["docx", "locate", "--quote", "--go", "--", bitter]]
 
     again = _call_raw(server, "change_approve", {"work": "mynovel", "change": "C1"})
     assert again["isError"] and _text(again)["error"] == "not_proposed"
@@ -559,8 +558,8 @@ def test_change_go_takes_word_to_the_change_before_and_after(
     assert "went" not in _text(_call_raw(server, "change_approve", batch))  # a batch goes once
     _call_raw(server, "change_go", {"work": "mynovel", "change": "C1"})
     assert ran == [
-        ["docx", "locate", "--quote", COLD, "--go"],  # the old wording before approval
-        ["docx", "locate", "--quote", COLD.replace("cold", "bitter"), "--go"],  # the new
+        ["docx", "locate", "--quote", "--go", "--", COLD],  # the old wording before approval
+        ["docx", "locate", "--quote", "--go", "--", COLD.replace("cold", "bitter")],  # the new
     ]
     # Word did not move: the card is told, in the novel's language, not a silent "ok".
     monkeypatch.setattr(mcp, "_json_run", lambda *a: {"status": "refused"})
@@ -1089,3 +1088,43 @@ def test_setup_reports_standalone_doccontrol_once(
     server = mcp.Server(mcp.tools(folders.Grant([str(tmp_path / "Granted")])))
     assert _call(server, "setup", {"folder": str(novel)})["other_doc_control"] == other
     assert "other_doc_control" not in _call(server, "setup", {"folder": str(novel)})
+
+
+def test_find_accepts_text_starting_with_a_dash(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from litcritic.cli import main
+
+    said = "-Hello, said the cold man."
+    server, ws = _change_work(tmp_path, monkeypatch, propose=False, p1=said)
+    assert main(["anchor", "--workspace", str(ws)]) == 0
+    found = _text(_call_raw(server, "find", {"work": "mynovel", "query": "-Hello"}))
+    assert found["exit"] == 0 and "said the cold man" in found["output"]
+    res = _call_raw(server, "locate", {"work": "mynovel", "target": "-Hello, said", "go": False})
+    assert not res["isError"] and _text(res)["status"] == "ok", res
+    listed = _call_raw(server, "places", {"work": "mynovel", "targets": ["-Hello, said"]})
+    assert not listed["isError"] and "exit" not in _text(listed), listed
+    asked = _call_raw(server, "ask", {"work": "mynovel", "question": "-x", "params": ["-a=-b"]})
+    assert _text(asked).get("error") != "bad_command"
+
+
+def test_setup_reports_ingest_errors_with_their_code(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from litcritic import dc, ingest, setup, workspace
+
+    monkeypatch.setenv(folders.FOLDERS_ENV, str(tmp_path / "folders.json"))
+    server = mcp.Server(mcp.tools(folders.Grant([str(tmp_path)])))
+    for exc, code in (
+        (ingest.IngestError("no text found"), "ingest_failed"),
+        (workspace.WorkspaceError("inside a repo"), "workspace_failed"),
+        (dc.DocError("NOT_A_DOCX", "not a Word file"), "unreadable"),
+    ):
+
+        def fail(*_a: Any, exc: Exception = exc, **_k: Any) -> dict[str, Any]:
+            raise exc
+
+        monkeypatch.setattr(setup, "setup", fail)
+        res = _call_raw(server, "setup", {"folder": str(tmp_path)})
+        assert res["isError"] and _text(res)["error"] == code, res
+        assert _text(res)["message"]

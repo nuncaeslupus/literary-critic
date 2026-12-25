@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 from codex_fixture import build
 
-from litcritic import codex, query, questions, view
+from litcritic import codex, codex_cli, query, questions, view
 from litcritic.cli import main
 from litcritic.textstats import WORD
 
@@ -127,3 +127,9 @@ def test_question_limits_answer_with_an_error_row(v: view.View) -> None:
 def test_absences_include_characters_who_never_return(v: view.View) -> None:
     kinds = {r[1] for r in _ask(v, "character-absences", min_words=1)}
     assert {"before first", "after last", "between"} <= kinds
+
+
+def test_param_nan_is_text_or_refused(v: view.View) -> None:
+    for name in ("Nan", "nan", "Inf", "infinity", "-inf", "1e999"):
+        assert codex_cli._params([f"name={name}"]) == {"name": name}
+    assert codex_cli._params(["a=3", "b=2.5"]) == {"a": 3, "b": 2.5}

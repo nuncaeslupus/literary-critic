@@ -1,13 +1,15 @@
 import hashlib
 import json
 import re
+import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
 import pytest
 from test_docx_cli import _members, _plain, _texts, _workspace
 
-from litcritic import dc, docx_cli, ingest, plan, query, settings
+from litcritic import change, dc, docx_cli, ingest, plan, query, settings
 from litcritic.cli import main
 
 P1 = "Era una tarde fria de otoño y nadie salía de casa."
@@ -433,7 +435,7 @@ def _held_in_word(monkeypatch: pytest.MonkeyPatch, doc: Path) -> list[dict[str, 
     word = FakeAdapter({str(doc): [str(p["text"]) for p in shown]})
     word.open(doc)
 
-    def live_run(name: str, request: dict[str, Any]) -> dict[str, Any]:
+    def live_run(name: str, request: dict[str, Any], timeout: float = 0) -> dict[str, Any]:
         if name != "recipe.run":
             return {}
         with using(word):
@@ -489,7 +491,7 @@ def test_a_cleanup_says_why_it_waits_when_word_holds_the_file_and_does_not_answe
     ws, doc = _workspace(tmp_path, _plain(*SPACED))
     _held_in_word(monkeypatch, doc)
 
-    def silent(name: str, request: dict[str, Any]) -> dict[str, Any]:
+    def silent(name: str, request: dict[str, Any], timeout: float = 0) -> dict[str, Any]:
         raise dc.DocError("LIVE_TIMEOUT", "Word did not answer in 20s")
 
     monkeypatch.setattr(word_live, "run", silent)
@@ -510,3 +512,52 @@ def test_an_applied_change_is_seen_by_find_and_the_index_at_once(
     assert meta["source_sha256"] == hashlib.sha256(doc.read_bytes()).hexdigest()
     assert ingest.refresh(ws, doc) is True  # a second refresh changes nothing
     assert query.load(ws).paragraphs == ix.paragraphs
+
+
+_PROPOSE = """
+import sys
+from pathlib import Path
+from litcritic import plan
+from litcritic.change import _next_id
+for _ in range(15):
+    plan.record(Path(sys.argv[1]), "change.proposed", "tool", change=_next_id, data={"quote": "x"})
+"""
+
+
+def test_change_ids_are_unique_across_writers(tmp_path: Path) -> None:
+    ws, _doc = _novel(tmp_path)
+    writers = [subprocess.Popen([sys.executable, "-c", _PROPOSE, str(ws)]) for _ in range(3)]
+    assert [w.wait(60) for w in writers] == [0, 0, 0]
+    events = plan.read_log(ws)
+    assert [e["change"] for e in events] == [f"C{n}" for n in range(1, 46)]
+    assert [e["seq"] for e in events] == list(range(1, 46))
+
+
+def test_a_locked_plan_is_waited_for_and_then_said(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ws, _doc = _novel(tmp_path)
+    monkeypatch.setattr(plan, "LOCK_WAIT", 0.1)
+    with plan._locked(ws), pytest.raises(plan.PlanError, match="another program"):
+        plan.record(ws, "change.proposed", "tool", change="C1")
+
+
+def test_a_settled_change_is_not_reopened_by_a_late_refusal(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Two servers: one reads "never asked" while the other gets the answer and applies."""
+    ws, _doc = _novel(tmp_path)
+    change.propose(ws, "fria", "fría", by="writer")
+    said = change.said
+
+    def meanwhile(root: Path, key: str) -> str:
+        monkeypatch.setattr(change, "said", said)
+        settings.set_edit_in_place(ws, True)
+        assert change.approve(ws, "C1")[1] == 0
+        return said(root, key)
+
+    (ws / "analysis" / "profile.toml").unlink()
+    monkeypatch.setattr(change, "said", meanwhile)
+    with pytest.raises(change.ChangeRefused, match="not proposed"):
+        change.approve(ws, "C1")
+    assert change.status(ws, "C1")["changes"][0]["status"] == "applied"

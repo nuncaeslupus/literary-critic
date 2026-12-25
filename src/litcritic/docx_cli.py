@@ -436,6 +436,12 @@ def _sha256(doc: Path) -> str:
     return hashlib.sha256(_read(doc)).hexdigest()
 
 
+WRITE_TIMEOUT = (
+    "Word did not answer while the change was being written, so it may be there already: "
+    "look at the place before trying again"
+)
+
+
 def _why(exc: dc.DocError, doc: Path) -> tuple[str, str]:
     """(reason, message for the writer) of a doc-control refusal."""
     reason = REASONS.get(exc.code, exc.code.lower())
@@ -703,6 +709,8 @@ def _apply_live(
         word_live.write(batch)
     except dc.DocError as exc:
         reason, message = _why(exc, doc)
+        if exc.code == "LIVE_TIMEOUT":  # Word may still write it: not the same as a failed look
+            reason, message = "write_timeout", WRITE_TIMEOUT
         return refused(reason, message)
     entry = {
         "at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),

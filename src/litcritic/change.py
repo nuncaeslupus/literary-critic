@@ -28,6 +28,7 @@ import contextlib
 import difflib
 import json
 import re
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -146,8 +147,12 @@ def _events(root: Path, cid: str) -> list[dict[str, Any]]:
 
 def _changes(root: Path) -> dict[str, dict[str, Any]]:
     """Every change by id: its proposal data, its status and the last reason given."""
+    return _fold(plan.read_log(root))
+
+
+def _fold(events: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
     out: dict[str, dict[str, Any]] = {}
-    for ev in plan.read_log(root):
+    for ev in events:
         name = str(ev["event"])
         cid = ev.get("change")
         if not name.startswith("change.") or not cid:
@@ -167,9 +172,9 @@ def _changes(root: Path) -> dict[str, dict[str, Any]]:
     return out
 
 
-def _next_id(root: Path) -> str:
-    n = sum(1 for ev in plan.read_log(root) if ev["event"] == "change.proposed")
-    return f"C{n + 1}"
+def _next_id(events: list[dict[str, Any]]) -> str:
+    ids = [str(ev.get("change") or "")[1:] for ev in events if ev["event"] == "change.proposed"]
+    return f"C{max((int(n) for n in ids if n.isdigit()), default=0) + 1}"
 
 
 # --- rules -------------------------------------------------------------------
@@ -259,6 +264,10 @@ _SAID = {
         "Word, then approve the fix again.",
         "cleanup_off": "Nothing was changed: you asked me not to change the file myself, and "
         "a fix of many places cannot be typed by hand one by one.",
+        "write_timeout": "Word did not answer. It may be showing a message: close it, and look at "
+        "that place, since the change may be there already. If it is not, approve it again.",
+        "live_timeout": "Nothing was changed: Word did not answer. It may be showing a message: "
+        "close it, then approve this again.",
         "consent": "Nothing was changed: you have not said yet whether approved changes may go "
         "into your file. Answer that in the chat, then approve this again.",
         "nothing_left": "There was nothing left to fix: no place has it any more.",
@@ -278,6 +287,10 @@ _SAID = {
         "en Word y vuelve a aprobar la corrección.",
         "cleanup_off": "No se ha cambiado nada: me pediste no cambiar el archivo yo, y una "
         "corrección de muchos sitios no se puede escribir a mano uno por uno.",
+        "write_timeout": "Word no ha respondido. Puede que muestre un mensaje: ciérralo y mira ese "
+        "sitio, porque el cambio puede estar ya hecho. Si no lo está, apruébalo otra vez.",
+        "live_timeout": "No se ha cambiado nada: Word no ha respondido. Puede que muestre un "
+        "mensaje: ciérralo y vuelve a aprobar esto.",
         "consent": "No se ha cambiado nada: aún no has dicho si los cambios aprobados pueden "
         "ir a tu archivo. Respóndelo en el chat y vuelve a aprobar este.",
         "nothing_left": "No quedaba nada que corregir: ningún sitio lo tiene ya.",
@@ -362,7 +375,8 @@ def _recipe(doc: Path, recipe: str, held: bool) -> dict[str, Any]:
     """doc-control's ``recipe.run`` on the file, or, ``held``, on the document open in Word
     (whose result also carries the text of each paragraph it edits). Raises ``dc.DocError``."""
     if held:
-        return word_live.run("recipe.run", {"doc": str(doc), "recipe": recipe, "engine": "live"})
+        request = {"doc": str(doc), "recipe": recipe, "engine": "live"}
+        return word_live.run("recipe.run", request, word_live.WRITE_TIMEOUT)
     return dc.run("recipe.run", {"doc": str(doc), "recipe": recipe})
 
 
@@ -437,15 +451,15 @@ def propose(
         data["document"] = docx_cli._shown(root, doc)
         data["where"] = _where(root, doc, at, quote, lang)
     refs = {k: v for k, v in (("part", part), ("action", action)) if v}
-    cid = _next_id(root)
-    plan.record(
+    _state, made = plan.record(
         root,
         "change.proposed",
         "writer" if by == "writer" else "tool",
-        change=cid,
+        change=_next_id,
         data=data,
         refs=refs,
     )
+    cid = made["change"]
     return {"status": "proposed", "change": cid, "card": card(data, lang), "level": level}
 
 
@@ -546,13 +560,23 @@ def cleanup(
         "sha256": str((run["batch"].get("expect") or {}).get("sha256") or ""),
         "document": docx_cli._shown(root, doc),
     }
-    cid = _next_id(root)
-    plan.record(root, "change.proposed", "tool", change=cid, data=data)
+    _state, made = plan.record(root, "change.proposed", "tool", change=_next_id, data=data)
+    cid = made["change"]
     return {"status": "proposed", "change": cid, "card": card(data, lang)}
 
 
 def _live(root: Path, cid: str) -> dict[str, Any]:
-    c = _changes(root).get(cid)
+    return _live_in(plan.read_log(root), cid)
+
+
+def _if_live(cid: str) -> Callable[[list[dict[str, Any]]], str]:
+    """``cid`` for ``plan.record``, checked again with the log locked: another server may
+    have settled the change since this one read it."""
+    return lambda events: str(_live_in(events, cid)["id"])
+
+
+def _live_in(events: list[dict[str, Any]], cid: str) -> dict[str, Any]:
+    c = _fold(events).get(cid)
     if c is None:
         raise ChangeRefused("unknown_change", f"no change {cid}")
     if c["status"] not in LIVE:
@@ -574,7 +598,9 @@ def _refused(
 ) -> tuple[dict[str, Any], int]:
     """Nothing written: logged, and the change can be approved again."""
     data = {"reason": reason}
-    plan.record(root, "change.refused", "tool", change=cid, reason=message, data=data, refs=refs)
+    plan.record(
+        root, "change.refused", "tool", change=_if_live(cid), reason=message, data=data, refs=refs
+    )
     return {"status": "refused", "change": cid, "reason": reason, "message": message}, 1
 
 
@@ -612,7 +638,12 @@ def approve(
     )
     if in_place is False or doc is None or no_word:
         plan.record(
-            root, "change.approved", "writer", change=cid, data={"typed_by": "writer"}, refs=refs
+            root,
+            "change.approved",
+            "writer",
+            change=_if_live(cid),
+            data={"typed_by": "writer"},
+            refs=refs,
         )
         return {
             "status": "typed_by_writer",
@@ -621,7 +652,7 @@ def approve(
             "message": "nothing was written: the writer types it at the place",
             "locate": _locate_call(c["quote"]),
         }, 0
-    plan.record(root, "change.approved", "writer", change=cid, refs=refs)
+    plan.record(root, "change.approved", "writer", change=_if_live(cid), refs=refs)
     # A pinned change is written only where all the words pinned around it still are.
     pinned = "before" in c
     before, after = _around(c)
@@ -630,6 +661,8 @@ def approve(
     payload, code = docx_cli.apply_edits(root, doc, [edit], why, word_only=word_only, pinned=pinned)
     if code != 0 and pinned and payload.get("reason") == "edit":
         payload = {**payload, "reason": "moved", "message": said(root, "moved")}
+    if payload.get("reason") in ("write_timeout", "live_timeout"):
+        payload = {**payload, "message": said(root, payload["reason"])}
     if code != 0:
         plan.record(
             root,
@@ -707,7 +740,7 @@ def _approve_cleanup(
     held = live and _held(doc)
     if live and not held:
         try:
-            dirty = bool(dc.run("live.status", {"doc": str(doc)}).get("dirty"))
+            dirty = bool(word_live.run("live.status", {"doc": str(doc)}).get("dirty"))
         except dc.DocError:
             dirty = True  # cannot tell: as if unsaved, nothing is written
         if dirty:
@@ -719,7 +752,7 @@ def _approve_cleanup(
             return refused("held", said(root, "cleanup_held"))
         return refused("error", exc.message)
     ops = [op for op in run["batch"]["ops"] if op.get("op") == "text.replace"]
-    plan.record(root, "change.approved", "writer", change=cid, refs=refs)
+    plan.record(root, "change.approved", "writer", change=_if_live(cid), refs=refs)
     if not ops:
         data = {"count": 0, "edit_id": cid, "confirmed": True, "at": ""}
         plan.record(root, "change.applied", "tool", change=cid, data=data, refs=refs)
@@ -732,6 +765,8 @@ def _approve_cleanup(
     sha = str((run["batch"].get("expect") or {}).get("sha256") or "")
     why = str(c.get("why") or c["recipe"])
     payload, code = docx_cli.apply_ops(root, doc, ops, cid, why, sha, live)
+    if payload.get("reason") == "write_timeout":
+        return refused("write_timeout", said(root, "write_timeout"))
     if code != 0:
         return refused(str(payload.get("reason") or "refused"), str(payload.get("message") or ""))
     data = {
@@ -776,7 +811,7 @@ def dismiss(root: Path, cid: str, reason: str = "") -> dict[str, Any]:
         root,
         "change.dismissed",
         "writer",
-        change=cid,
+        change=_if_live(cid),
         reason=reason.strip() or DEFAULT_DISMISS,
         refs=_refs(root, cid),
     )
