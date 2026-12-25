@@ -650,6 +650,25 @@ PATH_ARGS: dict[str, Callable[[Workspace], Path]] = {
         lambda ws: ws.root,
     ),
 }
+# Arguments that are words, never a place on disk: a slash in them means nothing.
+TEXT_ARGS = frozenset(
+    [
+        "quote",
+        "prefix",
+        "suffix",
+        "replace",
+        "why",
+        "reason",
+        "text",
+        "title",
+        "query",
+        "words",
+        "param",
+        "fields",
+        "target",
+        "targets",
+    ]
+)
 RUN_OUTPUT_CAP = 20000  # characters of output returned to the chat
 
 
@@ -716,9 +735,11 @@ def _confine_args(grant: Any, ws: Workspace, args: Any) -> None:
     ):
         raise ToolError("not_allowed", detail="the workspace is set by the tool")
     for key, value in vars(args).items():
-        if key == "workspace":
+        if key == "workspace" or key in TEXT_ARGS:
             continue
-        if key in PATH_ARGS and value and value != "-":
+        if key == "file" and value == "-" and args.command == "index":  # the call's `input`
+            continue
+        if key in PATH_ARGS and value:
             in_notes = args.command == "notes"  # `notes` looks in the novel's folder
             base = notes.folder(ws.root) if in_notes else PATH_ARGS[key](ws)
             setattr(args, key, type(value)(grant.confine(value, base=base)))

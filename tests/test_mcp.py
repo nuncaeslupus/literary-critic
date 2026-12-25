@@ -1,6 +1,7 @@
 import io
 import json
 import re
+import shutil
 from pathlib import Path
 from typing import Any, ClassVar
 
@@ -231,6 +232,7 @@ def test_run_checks_every_path_argument(
         ["checklist", "validate", f"--root={tmp_path}"],
         ["change", "propose", "--quote=a", "--replace=b", f"--document={outside}"],
         ["notes", str(outside)],
+        ["notes", f"../../../{outside.name}"],
         ["round", "status", f"--hom={tmp_path}"],
         ["show", "--worksp", str(tmp_path), "--"],
     ]
@@ -239,6 +241,9 @@ def test_run_checks_every_path_argument(
         assert res["isError"], command
         assert _text(res)["error"] in ("not_allowed", "outside_granted_folders"), command
 
+    (tmp_path / "-").write_text("private", encoding="utf-8")
+    dash = ["overview", "save", "--text-file", "-"]  # only `index import` reads the input
+    assert _text(_call_raw(jekyll, "run", {"work": "jekyll", "command": dash}))["exit"]
     save = ["overview", "save", "--text-file=secret.txt"]
     res = _call_raw(jekyll, "run", {"work": "jekyll", "command": save})
     assert _text(res)["exit"], "a relative path is the work's, not the server's folder"
@@ -257,6 +262,21 @@ def test_run_cannot_approve_a_change(tmp_path: Path, monkeypatch: pytest.MonkeyP
     assert (ws.parent / "MyNovel_v3.docx").read_bytes() == before
     listed = _call_raw(server, "run", {"work": "mynovel", "command": ["change", "status"]})
     assert json.loads(_text(listed)["output"])["changes"][0]["status"] == "proposed"
+
+
+def test_run_takes_the_novels_files_by_name_and_any_words(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    server, ws = _change_work(tmp_path, monkeypatch, propose=False)
+    shutil.copy(ws.parent / "MyNovel_v3.docx", ws.parent / "review.docx")
+    monkeypatch.chdir(ws)
+    for command in (
+        ["change", "propose", "--quote=cold", "--replace=/bitter", "--why=~a/b", "--by=writer"]
+        + ["--document=MyNovel_v3.docx"],
+        ["notes", "review.docx"],
+    ):
+        res = _call_raw(server, "run", {"work": "mynovel", "command": command})
+        assert not res["isError"] and _text(res)["exit"] == 0, res
 
 
 def test_change_card_says_when_the_writer_was_never_asked(
