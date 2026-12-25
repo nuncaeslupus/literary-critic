@@ -1,6 +1,7 @@
 import io
 import json
 import re
+import shutil
 from pathlib import Path
 from typing import Any, ClassVar
 
@@ -212,6 +213,88 @@ def test_run_refuses_commands_outside_allow_list(jekyll: mcp.Server, tmp_path: P
     ok = _call_raw(jekyll, "run", {"work": "jekyll", "command": ["round", "status"]})
     assert not ok["isError"]
     assert "exit" in json.loads(ok["content"][0]["text"])
+
+
+def test_run_checks_every_path_argument(
+    jekyll: mcp.Server, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    outside = tmp_path / "secret.txt"
+    outside.write_text("private", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)  # a relative path must not be read from here either
+    refused = [
+        ["overview", "save", "--text-file", str(outside)],
+        ["overview", "save", f"--text-file={outside}"],
+        ["overview", "save", f"--text-f={outside}"],
+        ["overview", "save", "--text-file=../../../secret.txt"],
+        ["index", "import", "e1", f"--file={outside}"],
+        ["index", "compare", f"--answers={outside}", f"--reference={outside}"],
+        ["checklist", "plan", f"--profile={outside}"],
+        ["checklist", "validate", f"--root={tmp_path}"],
+        ["change", "propose", "--quote=a", "--replace=b", f"--document={outside}"],
+        ["notes", str(outside)],
+        ["notes", f"../../../{outside.name}"],
+        ["round", "status", f"--hom={tmp_path}"],
+        ["show", "--worksp", str(tmp_path), "--"],
+    ]
+    for command in refused:
+        res = _call_raw(jekyll, "run", {"work": "jekyll", "command": command})
+        assert res["isError"], command
+        assert _text(res)["error"] in ("not_allowed", "outside_granted_folders"), command
+
+    (tmp_path / "-").write_text("private", encoding="utf-8")
+    dash = ["overview", "save", "--text-file", "-"]  # only `index import` reads the input
+    assert _text(_call_raw(jekyll, "run", {"work": "jekyll", "command": dash}))["exit"]
+    save = ["overview", "save", "--text-file=secret.txt"]
+    res = _call_raw(jekyll, "run", {"work": "jekyll", "command": save})
+    assert _text(res)["exit"], "a relative path is the work's, not the server's folder"
+    ws = next((tmp_path / "Novels").rglob("work.toml")).parent
+    (ws / "secret.txt").write_text("The overview.", encoding="utf-8")
+    res = _call_raw(jekyll, "run", {"work": "jekyll", "command": save})
+    assert _text(res)["exit"] == 0, res
+
+
+def test_run_cannot_approve_a_change(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    server, ws = _change_work(tmp_path, monkeypatch)
+    before = (ws.parent / "MyNovel_v3.docx").read_bytes()
+    for command in (["change", "approve", "C1"], ["change", "C1"], ["change", "dismiss", "C1"]):
+        res = _call_raw(server, "run", {"work": "mynovel", "command": command})
+        assert res["isError"], command
+    assert (ws.parent / "MyNovel_v3.docx").read_bytes() == before
+    listed = _call_raw(server, "run", {"work": "mynovel", "command": ["change", "status"]})
+    assert json.loads(_text(listed)["output"])["changes"][0]["status"] == "proposed"
+
+
+def test_run_takes_the_novels_files_by_name_and_any_words(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    server, ws = _change_work(tmp_path, monkeypatch, propose=False)
+    shutil.copy(ws.parent / "MyNovel_v3.docx", ws.parent / "review.docx")
+    monkeypatch.chdir(ws)
+    named = "--document=MyNovel_v3.docx"
+    for command in (
+        [
+            "change",
+            "propose",
+            named,
+            "--quote=cold",
+            "--replace=/bitter",
+            "--why=~a/b",
+            "--by=writer",
+        ],
+        ["notes", "review.docx"],
+    ):
+        res = _call_raw(server, "run", {"work": "mynovel", "command": command})
+        assert not res["isError"] and _text(res)["exit"] == 0, res
+
+
+def test_change_card_says_when_the_writer_was_never_asked(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    server, ws = _change_work(tmp_path, monkeypatch)
+    card = {"work": "mynovel", "change": "C1"}
+    assert "consent_say" not in _text(_call_raw(server, "change_card", card))
+    (ws / "analysis" / "profile.toml").unlink()
+    assert "setup edit_in_place" in _text(_call_raw(server, "change_card", card))["consent_say"]
 
 
 def test_guide_reads_the_guides_and_the_checklist_only() -> None:
@@ -702,7 +785,9 @@ def test_run_explains_a_windows_block_only_when_the_command_failed(
         raise OSError(28, "No space left on device")
 
     def run(func: Any) -> dict[str, Any]:
-        monkeypatch.setattr(mcp, "_parse", lambda argv: argparse.Namespace(func=func))
+        monkeypatch.setattr(
+            mcp, "_parse", lambda argv: argparse.Namespace(func=func, command="round")
+        )
         return _call_raw(server, "run", {"work": "mynovel", "command": ["round", "status"]})
 
     out = _text(run(blocked))

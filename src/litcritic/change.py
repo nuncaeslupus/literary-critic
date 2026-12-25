@@ -259,6 +259,8 @@ _SAID = {
         "Word, then approve the fix again.",
         "cleanup_off": "Nothing was changed: you asked me not to change the file myself, and "
         "a fix of many places cannot be typed by hand one by one.",
+        "consent": "Nothing was changed: you have not said yet whether approved changes may go "
+        "into your file. Answer that in the chat, then approve this again.",
         "nothing_left": "There was nothing left to fix: no place has it any more.",
         "cleanup_held": "Nothing was changed: Word, which has the novel open from OneDrive, "
         "keeps its file to itself, and Word did not answer to run the fix in the open "
@@ -276,6 +278,8 @@ _SAID = {
         "en Word y vuelve a aprobar la corrección.",
         "cleanup_off": "No se ha cambiado nada: me pediste no cambiar el archivo yo, y una "
         "corrección de muchos sitios no se puede escribir a mano uno por uno.",
+        "consent": "No se ha cambiado nada: aún no has dicho si los cambios aprobados pueden "
+        "ir a tu archivo. Respóndelo en el chat y vuelve a aprobar este.",
         "nothing_left": "No quedaba nada que corregir: ningún sitio lo tiene ya.",
         "cleanup_held": "No se ha cambiado nada: Word, que tiene la novela abierta desde "
         "OneDrive, no deja leer su archivo, y Word no ha respondido para hacer la corrección "
@@ -565,6 +569,15 @@ def _locate_call(text: str) -> dict[str, Any]:
     return {"target": text, "command": "lc docx locate --quote --go " + json.dumps(text)}
 
 
+def _refused(
+    root: Path, cid: str, reason: str, message: str, refs: dict[str, Any]
+) -> tuple[dict[str, Any], int]:
+    """Nothing written: logged, and the change can be approved again."""
+    data = {"reason": reason}
+    plan.record(root, "change.refused", "tool", change=cid, reason=message, data=data, refs=refs)
+    return {"status": "refused", "change": cid, "reason": reason, "message": message}, 1
+
+
 def approve(
     root: Path,
     cid: str,
@@ -589,6 +602,8 @@ def approve(
     word_only = word_only or docx_cli.word_only_env()
     if doc is None or doc.suffix.lower() != ".docx":
         doc = None
+    if doc is not None and in_place is None:  # never asked is not a yes
+        return _refused(root, cid, "consent", said(root, "consent"), refs)
     no_word = (
         word_only
         and in_place is not False
@@ -674,22 +689,16 @@ def _approve_cleanup(
     refs = _refs(root, cid)
 
     def refused(reason: str, message: str) -> tuple[dict[str, Any], int]:
-        plan.record(
-            root,
-            "change.refused",
-            "tool",
-            change=cid,
-            reason=message,
-            data={"reason": reason},
-            refs=refs,
-        )
-        return {"status": "refused", "change": cid, "reason": reason, "message": message}, 1
+        return _refused(root, cid, reason, message, refs)
 
     doc = _document(root, document)
-    if settings.load(root)["edit_in_place"] is False:
+    in_place = settings.load(root)["edit_in_place"]
+    if in_place is False:
         return refused("cleanup_off", said(root, "cleanup_off"))
     if doc is None or doc.suffix.lower() != ".docx" or not doc.is_file():
         return refused("missing", "the novel's .docx is not there")
+    if in_place is None:
+        return refused("consent", said(root, "consent"))
     live = word_live.is_open(doc)
     if (word_only or docx_cli.word_only_env()) and not live:
         live = word_live.open_if_closed(doc) and word_live.is_open(doc)

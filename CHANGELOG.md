@@ -9,6 +9,10 @@ Entries are summarised from the release history; each version is a
 
 ## [Unreleased]
 
+### Security
+- The desktop extension's `run` tool checks every file argument, in every form, against the folders the writer granted.
+- Only the writer's click approves or dismisses a change, and approved changes go into the file only once the writer has agreed to that.
+
 - Dev: ruff `S` (bandit) security rules, Hypothesis fuzz tests for the manuscript reader, and an https-only guard on staged-update downloads.
 
 ## [0.1.32] - 2026-12-01
