@@ -22,7 +22,7 @@
 # and stopping to ask a question this file already answers. Do not set a policy
 # nothing in the repo can ever satisfy — it gets waved through, and then it
 # stays waved through on the day it starts meaning something again.
-config-acknowledged = "5.69.2"
+config-acknowledged = "5.73.0"
 merge-policy = "after-ci-and-review"
 
 # Shell command run before any task PR is opened; a non-zero exit means no PR.
@@ -134,6 +134,8 @@ branch-protection = "existing"
 bot-triggers = ["coderabbitai[bot]=@coderabbitai review"]
 review-bots = ["coderabbitai[bot]"]
 setup-interview = "2026-11-22"
+
+merge-gate = true
 
 [models]
 orchestrator = ""
