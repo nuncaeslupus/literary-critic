@@ -189,7 +189,7 @@ class Server:
         key = args.get(KEY_ARG)
         args = {k: v for k, v in args.items() if k != KEY_ARG}  # never logged
         from_card = isinstance(key, str) and secrets.compare_digest(
-            key.encode(), self.card_key.encode()
+            key.encode("utf-8", "surrogatepass"), self.card_key.encode()
         )
         missing = [k for k in tool.required if k not in args]
         began = time.monotonic()
@@ -1448,6 +1448,8 @@ def card_key(state: Path) -> str:
         else:  # cut short: a new one
             key = secrets.token_urlsafe(32)
             write_atomic(path, key)
+            time.sleep(0.1)  # another server may repair it too: the last one written counts
+            key = path.read_text(encoding="utf-8").strip()
         return key
     except (OSError, UnicodeDecodeError):
         return ""

@@ -48,7 +48,9 @@ class Release:
     def fetch(self, url: str) -> bytes:
         self.fetched.append(url.rsplit("/", 1)[1])
         if url.endswith("release.json"):
-            return json.dumps({"version": NEW, "reinstall": self.reinstall}).encode()
+            return json.dumps(
+                {"version": NEW, "reinstall": True, "needs_bundle": self.reinstall}
+            ).encode()
         if url.endswith(".sigstore.json") and self.signature == "missing":
             raise urllib.error.HTTPError(url, 404, "Not Found", Message(), None)
         if url.endswith(".txt"):
@@ -158,6 +160,7 @@ def test_update_requires_verified_provenance(root: Path, monkeypatch: pytest.Mon
     offline = Release(signature="offline")  # no answer is not a wrong signature
     assert staging.stage(NEW, force=True, fetch=offline.fetch, run=offline.run) == "failed"
     assert "reach Sigstore" in staging.load(root)["errors"][NEW] and not (root / NEW).exists()
+    assert not (root / "downloads" / NEW).exists()
 
     good = Release()
     assert staging.stage(NEW, force=True, fetch=good.fetch, run=good.run) == "staged"

@@ -143,8 +143,9 @@ def test_release_assets_requirements_hashed(tmp_path: Path) -> None:
     with pytest.raises(SystemExit):
         ra.requirements_text("doc-control==1.0\n", wheel)
 
-    meta = json.loads(ra.release_json("1.2.3", True))
-    assert meta == {"version": "1.2.3", "reinstall": True}
+    for needs in (True, False):  # an updater that checks no signature reads ``reinstall``
+        meta = json.loads(ra.release_json("1.2.3", needs))
+        assert meta == {"version": "1.2.3", "reinstall": True, "needs_bundle": needs}
     assert ra.changed_since(None) is False
     assert ra.needs_reinstall([]) is False
 

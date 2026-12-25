@@ -87,7 +87,11 @@ def needs_reinstall(previous: list[str]) -> bool:
 
 
 def release_json(version: str, reinstall: bool) -> str:
-    return json.dumps({"version": version, "reinstall": reinstall}, indent=2) + "\n"
+    """``needs_bundle`` is what the updater reads. Updaters up to 0.1.32 check no signature
+    and read ``reinstall``: always true, so they never install a release by themselves again
+    and their writers get the notice to install it by hand."""
+    meta = {"version": version, "reinstall": True, "needs_bundle": reinstall}
+    return json.dumps(meta, indent=2) + "\n"
 
 
 def build(out: Path) -> list[Path]:

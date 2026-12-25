@@ -475,7 +475,13 @@ def test_app_only_tools_refuse_model_calls(tmp_path: Path, monkeypatch: pytest.M
     assert only_cards == {"change_approve", "change_dismiss", "change_go", "change_status"}
     c1 = {"work": "mynovel", "change": "C1"}
     for name in only_cards:
-        for key in ({}, {"card_key": ""}, {"card_key": "ñ"}, {"card_key": None}):
+        for key in (
+            {},
+            {"card_key": ""},
+            {"card_key": "ñ"},
+            {"card_key": "\ud800"},
+            {"card_key": None},
+        ):
             send = {"jsonrpc": "2.0", "id": 1, "method": "tools/call"}
             call = {**send, "params": {"name": name, "arguments": {**c1, **key}}}
             res = _replay(server, [call])[0]["result"]

@@ -11,7 +11,7 @@ gave this server (``UV``, release Q-5), self-tests it (``initialize`` and
 Nothing changes in the running server.
 
 The check runs in a throwaway environment with ``sigstore``, itself pinned by hash in this
-package (``data/update-verifier.txt``). A release that sets ``reinstall`` (the manifest or
+package (``data/update-verifier.txt``). A release that sets ``needs_bundle`` (the manifest or
 the launcher changed), a signature that is missing or wrong, the setting off, or no uv
 leaves the phase-1 notice instead. Any failure leaves the runtime unnamed; it is retried
 the next day.
@@ -38,7 +38,10 @@ AUTO_ENV = "LC_AUTO_UPDATE"  # the manifest passes the writer's checkbox; unset 
 ROOT_ENV = "LC_RUNTIME_DIR"  # tests; else %LOCALAPPDATA%\literary-critic\runtime
 DOWNLOAD = "https://github.com/nuncaeslupus/literary-critic/releases/download/v{v}/{name}"
 RETRY_SECONDS = kit.CACHE_SECONDS  # a failed staging is retried the next day
-LOCK_SECONDS = 3600  # an older lock was left by a server that died mid-staging
+# Longer than every step's timeout together: an older lock was left by a dead server.
+LOCK_SECONDS = 3 * 3600
+    3 * 3600
+)  # longer than every step's timeout together; an older lock was left by a server that died mid-staging
 STEP_TIMEOUT = 900  # seconds for each uv step; installing pulls pywin32 from PyPI
 SELFTEST_TIMEOUT = 120
 PRIME_TIMEOUT = 60.0  # seconds for the Windows TLS fetch that installs a missing root
@@ -255,7 +258,7 @@ def verify(python: Path, path: Path, run: Run = subprocess.run, identity: str = 
 
 def _build(version: str, root: Path, uv: str, fetch: Fetch, run: Run) -> str:
     meta = json.loads(fetch(DOWNLOAD.format(v=version, name="release.json")))
-    if meta.get("reinstall") is True:
+    if meta.get("needs_bundle") is not False:  # ``reinstall`` is for updaters that check nothing
         return "reinstall"
     downloads = root / "downloads" / version
     shutil.rmtree(downloads, ignore_errors=True)
@@ -336,13 +339,14 @@ def stage(
         try:
             outcome = _build(latest, root, uv, fetch, run)
         except Unverified as exc:
-            shutil.rmtree(root / "downloads" / latest, ignore_errors=True)
             _note(root, latest, str(exc))
             return "unverified"
         except Exception as exc:  # offline, a bad hash, a uv error: try again tomorrow
             shutil.rmtree(root / latest, ignore_errors=True)
             _note(root, latest, _why(exc))
             return "failed"
+        finally:
+            shutil.rmtree(root / "downloads" / latest, ignore_errors=True)
         if outcome == "failed":
             _note(root, latest, "the self-test failed")
         return outcome
