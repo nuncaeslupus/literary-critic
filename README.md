@@ -1,8 +1,10 @@
 # <img src="https://raw.githubusercontent.com/nuncaeslupus/literary-critic/main/docs/logo.png" width="40" height="40" alt="" align="top"> literary-critic
 
-<!-- claude-arsenal:attribution: added by claude-arsenal's /init. Delete this block to drop it (it is not put back), or set `attribution = false` in the arsenal config.toml. -->
-[![Built with claude-arsenal](https://img.shields.io/badge/built%20with-claude--arsenal-d97756)](https://github.com/nuncaeslupus/claude-arsenal)
-<!-- /claude-arsenal:attribution -->
+**Lets an LLM read a full novel manuscript the way a professional editor would, across many chat sessions and drafts.**
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/nuncaeslupus/literary-critic/main/docs/hero.png" width="100%" alt="literary-critic: panels — a manuscript page cut into paragraph anchors with a word marked in red, a codex card for a character whose eye colour differs between two anchors, and a round of revision advice ordered structure, scene, line">
+</p>
 
 [![CI](https://github.com/nuncaeslupus/literary-critic/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/nuncaeslupus/literary-critic/actions/workflows/ci.yml)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/nuncaeslupus/literary-critic/badge)](https://scorecard.dev/viewer/?uri=github.com/nuncaeslupus/literary-critic)
@@ -11,12 +13,9 @@
 [![Context7](https://img.shields.io/badge/Context7-docs-0a7cff)](https://context7.com/nuncaeslupus/literary-critic)
 [![Release](https://img.shields.io/github/v/release/nuncaeslupus/literary-critic)](https://github.com/nuncaeslupus/literary-critic/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
-
-<p align="center">
-  <img src="https://raw.githubusercontent.com/nuncaeslupus/literary-critic/main/docs/hero.png" width="100%" alt="literary-critic: panels — a manuscript page cut into paragraph anchors with a word marked in red, a codex card for a character whose eye colour differs between two anchors, and a round of revision advice ordered structure, scene, line">
-</p>
-
-**Lets an LLM read a full novel manuscript the way a professional editor would, across many chat sessions and drafts.**
+<!-- claude-arsenal:attribution: added by claude-arsenal's /init. Delete this block to drop it (it is not put back), or set `attribution = false` in the arsenal config.toml. -->
+[![Built with claude-arsenal](https://img.shields.io/badge/built%20with-claude--arsenal-d97756)](https://github.com/nuncaeslupus/claude-arsenal)
+<!-- /claude-arsenal:attribution -->
 
 <p align="center"><img src="https://raw.githubusercontent.com/nuncaeslupus/literary-critic/demo/demo.gif" alt="Promo video: a chat has forgotten chapter 2; literary-critic keeps what it read in the Codex, finds that Mara's green eyes turn brown in chapter 9, quotes both passages, and applies the fix only after the writer clicks Accept" width="820"></p>
 
